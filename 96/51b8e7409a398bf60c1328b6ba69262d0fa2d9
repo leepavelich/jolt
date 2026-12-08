@@ -1,0 +1,21 @@
+web/src/components/BoardView.tsx
+  s_019308110267fb::t_511e18b090ebed 44-46,98-140,146-156,413
+web/src/styles/index.css
+  s_019308110267fb::t_caf3353f180e3f 227-245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "9651b8e7409a398bf60c1328b6ba69262d0fa2d9",
+  "prompts": {},
+  "sessions": {
+    "s_019308110267fb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "adfb81bb-6872-48c4-9dd2-963a3966c49c",
+        "model": "unknown"
+      },
+      "human_author": "Lee Pavelich <leepavelich@gmail.com>"
+    }
+  }
+}
