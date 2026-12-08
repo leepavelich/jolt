@@ -1,0 +1,22 @@
+# Binaries
+/jolt
+/bin/
+*.exe
+*.test
+*.out
+
+# Local DB & env
+.env
+*.db
+*.db-wal
+*.db-shm
+
+# Frontend
+web/node_modules/
+web/dist/
+!web/dist/.gitkeep
+
+# OS / Editor
+.DS_Store
+.idea/
+.vscode/

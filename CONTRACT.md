@@ -1,0 +1,341 @@
+# Jolt API & SSE Contract
+
+This document defines the exact JSON API and Server-Sent Events (SSE) contract between the Go backend (`internal/server`) and the React/Vite frontend (`web/`).
+
+## 1. Auth & Session Endpoints
+
+### `GET /api/me`
+Returns auth status, OAuth configuration state, current user, accessible Jira sites, and selected site.
+```json
+{
+  "authenticated": true,
+  "oauthConfigured": true,
+  "demoMode": false,
+  "callbackUrl": "http://localhost:8080/auth/callback",
+  "requiredScopes": [
+    "offline_access",
+    "read:me",
+    "read:jira-work",
+    "write:jira-work",
+    "read:jira-user",
+    "read:project:jira",
+    "read:board-scope:jira-software",
+    "write:board-scope:jira-software",
+    "read:sprint:jira-software",
+    "write:sprint:jira-software",
+    "read:issue:jira-software",
+    "write:issue:jira-software"
+  ],
+  "user": {
+    "accountId": "5b10ac8d82e05b22cc7d4ef5",
+    "displayName": "Lee Pavelich",
+    "email": "lee@example.com",
+    "avatarUrl": "https://..."
+  },
+  "sites": [
+    {
+      "id": "cloud-id-123",
+      "name": "My Site",
+      "url": "https://mysite.atlassian.net",
+      "avatarUrl": "https://..."
+    }
+  ],
+  "activeSiteId": "cloud-id-123"
+}
+```
+When unauthenticated, returns `200 OK` with `"authenticated": false`, `"user": null`, `"sites": []`, `"activeSiteId": ""` (still including `oauthConfigured`, `demoMode`, `callbackUrl`, `requiredScopes` so the setup/login screen renders cleanly).
+
+### `GET /auth/login`
+Redirects browser (`302`) to Atlassian OAuth 2.0 (3LO) authorize URL with cryptographic `state` cookie (and PKCE optional or standard confidential-client code flow with `client_secret`).
+
+### `GET /auth/callback`
+Handles Atlassian OAuth callback, exchanges code for access+refresh tokens, fetches `/oauth/token/accessible-resources` + `/rest/api/3/myself`, persists session in SQLite, sets `HttpOnly; SameSite=Lax` cookie (`jolt_session`), redirects to `/`.
+
+### `POST /auth/demo`
+Enabled when server runs with `--demo` or `JOLT_DEMO=1` (or `JOLT_ALLOW_DEMO=1`). Creates a demo session backed by the in-memory mock Jira provider and returns `200 OK` `{ "ok": true }`.
+
+### `POST /auth/logout`
+Clears session cookie and deletes session from SQLite. Returns `{ "ok": true }`.
+
+### `POST /api/sites/select`
+Body: `{ "siteId": "cloud-id-123" }`
+Switches active Jira site for the session and triggers board refresh. Returns `{ "ok": true, "activeSiteId": "..." }`.
+
+---
+
+## 2. Boards & Hydrated Workspace State
+
+### `GET /api/boards`
+Returns cached (or freshly fetched) Jira boards for the active site.
+```json
+{
+  "boards": [
+    {
+      "id": 42,
+      "name": "Engineering Scrum",
+      "type": "scrum",
+      "projectKey": "ENG",
+      "projectName": "Engineering"
+    }
+  ]
+}
+```
+
+### `GET /api/boards/{boardId}/state`
+**Single-shot hydration endpoint** returning everything needed to render both Board view and Backlog/Sprint Planning view with 0ms client latency.
+Query params: optional `?refresh=1` to trigger an immediate background sync.
+```json
+{
+  "board": {
+    "id": 42,
+    "name": "Engineering Scrum",
+    "type": "scrum",
+    "projectKey": "ENG",
+    "projectName": "Engineering",
+    "estimationField": "customfield_10016",
+    "columns": [
+      {
+        "id": "col-0",
+        "name": "To Do",
+        "statuses": [
+          { "id": "10000", "name": "To Do", "category": "new" }
+        ]
+      },
+      {
+        "id": "col-1",
+        "name": "In Progress",
+        "statuses": [
+          { "id": "3", "name": "In Progress", "category": "indeterminate" }
+        ]
+      },
+      {
+        "id": "col-2",
+        "name": "In Review",
+        "statuses": [
+          { "id": "10001", "name": "In Review", "category": "indeterminate" }
+        ]
+      },
+      {
+        "id": "col-3",
+        "name": "Done",
+        "statuses": [
+          { "id": "10002", "name": "Done", "category": "done" }
+        ]
+      }
+    ]
+  },
+  "sprints": [
+    {
+      "id": 101,
+      "boardId": 42,
+      "name": "Sprint 24",
+      "state": "active",
+      "startDate": "2026-12-01T09:00:00Z",
+      "endDate": "2026-12-15T17:00:00Z",
+      "goal": "Ship v2 onboarding"
+    },
+    {
+      "id": 102,
+      "boardId": 42,
+      "name": "Sprint 25",
+      "state": "future",
+      "startDate": "",
+      "endDate": "",
+      "goal": ""
+    }
+  ],
+  "issues": [
+    {
+      "id": "10501",
+      "key": "ENG-142",
+      "boardId": 42,
+      "summary": "Speed up Jira board rendering",
+      "descriptionMd": "Full markdown representation of ADF...",
+      "statusId": "3",
+      "statusName": "In Progress",
+      "statusCategory": "indeterminate",
+      "issueType": "Story",
+      "issueTypeIcon": "",
+      "priority": "High",
+      "assignee": {
+        "accountId": "5b10ac8d82e05b22cc7d4ef5",
+        "displayName": "Lee Pavelich",
+        "email": "lee@example.com",
+        "avatarUrl": ""
+      },
+      "reporter": {
+        "accountId": "acc-2",
+        "displayName": "Alex Rivera",
+        "email": "alex@example.com",
+        "avatarUrl": ""
+      },
+      "sprintId": 101,
+      "storyPoints": 3,
+      "labels": ["frontend", "perf"],
+      "epicKey": "ENG-100",
+      "epicName": "Q4 Performance",
+      "rank": "0|i00007:",
+      "rankIndex": 0,
+      "url": "https://mysite.atlassian.net/browse/ENG-142",
+      "createdAt": "2026-12-02T14:00:00Z",
+      "updatedAt": "2026-12-08T10:30:00Z"
+    }
+  ],
+  "users": [
+    {
+      "accountId": "5b10ac8d82e05b22cc7d4ef5",
+      "displayName": "Lee Pavelich",
+      "email": "lee@example.com",
+      "avatarUrl": ""
+    }
+  ],
+  "issueTypes": ["Story", "Bug", "Task", "Sub-task"],
+  "priorities": ["Highest", "High", "Medium", "Low", "Lowest"],
+  "sync": {
+    "status": "idle",
+    "lastSyncedAt": "2026-12-08T11:55:00Z",
+    "pendingMutations": 0,
+    "lastError": ""
+  }
+}
+```
+Notes:
+- `sprintId`: `null` (or `0` omitted -> use `null` in JSON) means the issue is in the **Backlog**.
+- `storyPoints`: `number | null`.
+- `assignee` / `reporter`: object or `null`.
+- `rankIndex`: integer reflecting board rank order (0, 1, 2, ...) so client sorting is deterministic and O(n log n) without parsing Jira lexorank strings; updated immediately on local rank mutations.
+
+### `POST /api/boards/{boardId}/sync`
+Triggers an immediate sync of the board in the background (or waits if `?wait=1`). Returns `{ "ok": true }`.
+
+---
+
+## 3. Issue Mutations (Optimistic Local Apply + Async Jira Write Queue)
+
+All mutation endpoints return **immediately** (`200 OK`) after updating the local SQLite cache and enqueueing the Jira API call in the write-behind queue. Each response includes:
+```json
+{
+  "mutationId": "mut_01abc...",
+  "issue": { "...updated Issue..." }
+}
+```
+(Or `{ "mutationId": "...", "issues": [...] }` for bulk endpoints.)
+When the background Jira API call succeeds or fails, the Go server broadcasts an SSE event (`mutation.committed` or `mutation.failed` with rollback state!).
+
+### `POST /api/issues/{key}/transition`
+Move an issue to a target status (or target column's first/preferred status) AND optionally rank it in the same gesture!
+Body:
+```json
+{
+  "boardId": 42,
+  "targetStatusId": "10001",
+  "targetStatusName": "In Review",
+  "rankBeforeKey": "ENG-145",
+  "rankAfterKey": ""
+}
+```
+- Backend updates local issue status (and `rankIndex` if `rankBeforeKey`/`rankAfterKey` provided) immediately.
+- Worker finds the valid Jira transition ID matching `targetStatusId` (or `targetStatusName`), executes `POST /rest/api/3/issue/{key}/transitions`, and if ranking was requested, executes `PUT /rest/agile/1.0/issue/rank`.
+
+### `POST /api/issues/{key}/rank`
+Reorder an issue within a column, sprint, or backlog.
+Body:
+```json
+{
+  "boardId": 42,
+  "rankBeforeKey": "ENG-140",
+  "rankAfterKey": ""
+}
+```
+
+### `POST /api/issues/move-sprint`
+Single or **bulk** move of up to 50 issues to a sprint OR to the backlog!
+Body:
+```json
+{
+  "boardId": 42,
+  "issueKeys": ["ENG-142", "ENG-143"],
+  "sprintId": 102,
+  "rankBeforeKey": "",
+  "rankAfterKey": ""
+}
+```
+- `sprintId: null` moves the issues to the **Backlog** (`POST /rest/agile/1.0/backlog/issue`).
+- `sprintId: 102` moves the issues into Sprint 102 (`POST /rest/agile/1.0/sprint/102/issue`), batching up to 50 keys per Jira call.
+
+### `PATCH /api/issues/{key}`
+Partial update of issue fields. Only present fields are updated (use explicit `null` to clear `assigneeAccountId` or `storyPoints`).
+Body:
+```json
+{
+  "boardId": 42,
+  "summary": "Updated summary",
+  "descriptionMd": "## Notes\n\nUpdated description",
+  "assigneeAccountId": "5b10ac8d82e05b22cc7d4ef5",
+  "storyPoints": 5,
+  "priority": "High",
+  "labels": ["frontend", "urgent"]
+}
+```
+
+### `POST /api/boards/{boardId}/issues`
+Create a new issue on the board (optionally directly inside a sprint).
+Body:
+```json
+{
+  "summary": "Fix OAuth refresh race",
+  "descriptionMd": "Details here...",
+  "issueType": "Task",
+  "priority": "Medium",
+  "assigneeAccountId": "5b10ac8d82e05b22cc7d4ef5",
+  "storyPoints": 2,
+  "sprintId": 101,
+  "labels": ["backend"]
+}
+```
+Returns `201 Created` with `{ "issue": { ... } }` (creates synchronously against Jira so the real Jira key is returned immediately, typically ~250ms, and inserts into SQLite cache + broadcasts `issue.created`).
+
+### `GET /api/issues/{key}/transitions`
+Returns available workflow transitions for an issue (cached per site/issue-type/status or fetched live).
+```json
+{
+  "transitions": [
+    { "id": "21", "name": "Start Progress", "toStatusId": "3", "toStatusName": "In Progress", "toStatusCategory": "indeterminate" }
+  ]
+}
+```
+
+### `GET /api/issues/{key}/comments`
+Fetches comments for an issue (cached/live) with Markdown body.
+```json
+{
+  "comments": [
+    {
+      "id": "c-1",
+      "author": { "accountId": "...", "displayName": "Lee Pavelich", "avatarUrl": "" },
+      "bodyMd": "Looks good to ship!",
+      "createdAt": "2026-12-08T10:00:00Z",
+      "updatedAt": "2026-12-08T10:00:00Z"
+    }
+  ]
+}
+```
+
+### `POST /api/issues/{key}/comments`
+Body: `{ "bodyMd": "Deploying now" }`
+Returns `201 Created` `{ "comment": { ... } }`.
+
+---
+
+## 4. Server-Sent Events (`GET /api/events?boardId=42`)
+
+Content-Type: `text/event-stream`
+Keep-alive comments every 15s (`: ping\n\n`).
+
+Event types (`event: <name>\ndata: <json>\n\n`):
+- `sync.status`: `{ "boardId": 42, "status": "syncing" | "idle" | "error", "lastSyncedAt": "...", "pendingMutations": 1, "lastError": "" }`
+- `board.updated`: `{ "boardId": 42, "issues": [...], "sprints": [...] }` (emitted when background poll detects external changes)
+- `issue.updated`: `{ "boardId": 42, "issue": { ... } }`
+- `issue.created`: `{ "boardId": 42, "issue": { ... } }`
+- `mutation.committed`: `{ "mutationId": "mut_...", "boardId": 42, "issueKeys": ["ENG-142"] }`
+- `mutation.failed`: `{ "mutationId": "mut_...", "boardId": 42, "issueKeys": ["ENG-142"], "error": "Jira rejected transition: Resolution field required", "rollbackIssues": [ { ...previous authoritative issue(s)... } ] }`

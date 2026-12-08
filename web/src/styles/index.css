@@ -1,0 +1,285 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b0c0f;
+  --surface: #12141a;
+  --raised: #1c1f29;
+  --hover: #20232e;
+  --line: #262a36;
+  --line-strong: #343949;
+  --fg: #e6e7ec;
+  --muted: #9396a8;
+  --faint: #5f6375;
+  --accent: #5e6ad2;
+  --accent-strong: #6e79e6;
+  --accent-soft: rgb(94 106 210 / 0.16);
+  --accent-fg: #ffffff;
+  --st-new: #8b8fa3;
+  --st-progress: #f0b232;
+  --st-done: #4cb782;
+  --danger: #eb5757;
+  --warn: #f2994a;
+  --ok: #4cb782;
+  --shadow: 0 8px 32px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.04);
+  --scrim: rgb(0 0 0 / 0.45);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f6f6f8;
+  --surface: #ffffff;
+  --raised: #f0f1f4;
+  --hover: #eceef2;
+  --line: #e2e4ea;
+  --line-strong: #d0d3dc;
+  --fg: #17181e;
+  --muted: #5d6072;
+  --faint: #9a9dab;
+  --accent: #5e6ad2;
+  --accent-strong: #4c58c4;
+  --accent-soft: rgb(94 106 210 / 0.12);
+  --accent-fg: #ffffff;
+  --st-new: #8b8fa3;
+  --st-progress: #d99a10;
+  --st-done: #2f9e6b;
+  --danger: #d93f3f;
+  --warn: #d9772b;
+  --ok: #2f9e6b;
+  --shadow: 0 8px 28px rgb(16 18 27 / 0.12), 0 0 0 1px rgb(16 18 27 / 0.06);
+  --scrim: rgb(16 18 27 / 0.18);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-hover: var(--hover);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-fg: var(--accent-fg);
+  --color-st-new: var(--st-new);
+  --color-st-progress: var(--st-progress);
+  --color-st-done: var(--st-done);
+  --color-danger: var(--danger);
+  --color-warn: var(--warn);
+  --color-ok: var(--ok);
+  --font-sans: "Inter", "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --shadow-pop: var(--shadow);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "cv11", "ss01";
+    overflow: hidden;
+  }
+  ::selection {
+    background: var(--accent-soft);
+  }
+  button {
+    cursor: default;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  input,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+}
+
+@layer components {
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  .issue-key {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+  }
+  .kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 4px;
+    border: 1px solid var(--line);
+    background: var(--raised);
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 1;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 6px;
+    font-weight: 500;
+    font-size: 12.5px;
+    white-space: nowrap;
+    transition: background-color 100ms, border-color 100ms, color 100ms;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: var(--accent-fg);
+  }
+  .btn-primary:hover {
+    background: var(--accent-strong);
+  }
+  .btn-ghost {
+    color: var(--muted);
+  }
+  .btn-ghost:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
+  .btn-outline {
+    border: 1px solid var(--line);
+    color: var(--fg);
+    background: var(--surface);
+  }
+  .btn-outline:hover {
+    background: var(--hover);
+  }
+  .field {
+    height: 30px;
+    width: 100%;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    outline: none;
+    transition: border-color 100ms;
+  }
+  .field:focus {
+    border-color: var(--accent);
+  }
+  .pop {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    box-shadow: var(--shadow);
+  }
+  .pending-dot {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--st-progress);
+    animation: jolt-pulse 1s ease-in-out infinite;
+  }
+  .skeleton {
+    background: linear-gradient(90deg, var(--raised) 0%, var(--hover) 50%, var(--raised) 100%);
+    background-size: 200% 100%;
+    animation: jolt-shimmer 1.2s linear infinite;
+    border-radius: 6px;
+  }
+  .drop-bar {
+    height: 2px;
+    border-radius: 2px;
+    background: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent-soft), 0 0 8px var(--accent);
+    pointer-events: none;
+  }
+  .row-cv {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 38px;
+  }
+  .card-cv {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 96px;
+  }
+}
+
+@layer utilities {
+  .anim-in {
+    animation: jolt-in 120ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  .anim-drawer {
+    animation: jolt-drawer 140ms cubic-bezier(0.2, 0, 0, 1);
+  }
+}
+
+@keyframes jolt-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+
+@keyframes jolt-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes jolt-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@keyframes jolt-drawer {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
