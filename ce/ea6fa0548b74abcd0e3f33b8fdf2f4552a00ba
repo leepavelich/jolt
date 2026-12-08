@@ -1,0 +1,19 @@
+internal/server/server_test.go
+  s_019308110267fb::t_cf8827f5dead51 173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "ceea6fa0548b74abcd0e3f33b8fdf2f4552a00ba",
+  "prompts": {},
+  "sessions": {
+    "s_019308110267fb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "adfb81bb-6872-48c4-9dd2-963a3966c49c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Lee Pavelich <leepavelich@gmail.com>"
+    }
+  }
+}
