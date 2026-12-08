@@ -1,0 +1,192 @@
+web/src/components/CreateIssueModal.tsx
+  s_5964aeedae3740::t_13ac291fc2a0f1 1-200,216-217
+  s_5964aeedae3740::t_f34bc305485edf 201-215
+web/src/components/CommandPalette.tsx
+  s_5964aeedae3740::t_818d046f84eedd 1-172
+internal/server/server.go
+  s_b527be4391b94c::t_dad64a59aed11c 1-707
+web/src/lib/store.ts
+  s_5964aeedae3740::t_e4475254d08e0b 1-891
+web/src/components/pickers.tsx
+  s_5964aeedae3740::t_228f5e4c07ea98 1-163
+internal/sync/queue.go
+  s_b527be4391b94c::t_8528edcbef3a1c 1-381
+web/src/components/BacklogView.tsx
+  s_5964aeedae3740::t_bf661a79309218 1-659
+internal/sync/engine.go
+  s_b527be4391b94c::t_4d009c58302761 1-572
+internal/jira/issues.go
+  s_b527be4391b94c::t_065ed2049a45be 1-652
+  s_b527be4391b94c::t_4eba970bd7e46a 653-654
+web/src/components/BoardView.tsx
+  s_5964aeedae3740::t_a7bac3d20938f5 1-388
+internal/sync/engine_test.go
+  s_b527be4391b94c::t_30477994551139 1-532
+internal/jira/mock.go
+  s_b527be4391b94c::t_9f66035aec6312 1-689
+  s_b527be4391b94c::t_0a598c43002e99 690-697
+internal/sync/ops.go
+  s_b527be4391b94c::t_cb1ee1a5be31b3 1-384
+internal/jira/mock_data.go
+  s_b527be4391b94c::t_e78de1ffff36b2 1-233
+internal/server/server_test.go
+  s_b527be4391b94c::t_91cb117cbd5bdf 1-519
+  s_b527be4391b94c::t_f5c4cfc75d0e85 520
+web/src/components/IssueDrawer.tsx
+  s_5964aeedae3740::t_79a07dcc34582f 1-534
+internal/jira/adf.go
+  s_b527be4391b94c::t_00aaebd5361466 1-1158
+  s_b527be4391b94c::t_c2e955b297ff77 1159-1177
+.dockerignore
+  s_b527be4391b94c::t_4ae1e7eccda38c 1-8
+Dockerfile
+  s_b527be4391b94c::t_5676e49d085729 1-27
+LICENSE
+  s_019308110267fb::t_49dfbe95d8c085 1-21
+Makefile
+  s_b527be4391b94c::t_aab4f9aa5b7c02 1-36
+README.md
+  s_019308110267fb::t_28a1623c8ba407 1-111
+cmd/jolt/main.go
+  s_b527be4391b94c::t_13f23c99ea6448 1-137
+go.mod
+  s_b527be4391b94c::t_1640439e3c27cd 1-17
+go.sum
+  s_b527be4391b94c::t_3cfd8705e40cb9 1-50
+internal/auth/auth_test.go
+  s_b527be4391b94c::t_ab6976482c6145 1-272
+internal/auth/oauth.go
+  s_b527be4391b94c::t_7c3a8f018714f5 1-210
+internal/auth/session.go
+  s_b527be4391b94c::t_a56577c2589bef 1-160
+internal/config/config.go
+  s_b527be4391b94c::t_ac3d03e5ae3043 1-163
+internal/config/config_test.go
+  s_b527be4391b94c::t_a12419abe7a328 1-53
+internal/jira/adf_test.go
+  s_b527be4391b94c::t_7b9a2baac24721 1-245
+internal/jira/agile.go
+  s_b527be4391b94c::t_51adfcc36fe23b 1-197
+internal/jira/client.go
+  s_b527be4391b94c::t_2d0a1beed8f804 1-260
+internal/jira/client_test.go
+  s_b527be4391b94c::t_1b883f336c77ab 1-349
+internal/jira/mock_test.go
+  s_b527be4391b94c::t_77524b381e217e 1-136
+internal/jira/provider.go
+  s_b527be4391b94c::t_93a4017c0b508a 1-133
+internal/model/model.go
+  s_b527be4391b94c::t_f4ffb32c3a8a02 1-220
+internal/server/static.go
+  s_b527be4391b94c::t_43f5061b954638 1-72
+internal/store/boards.go
+  s_b527be4391b94c::t_98fbcac25ed1f2 1-249
+internal/store/issues.go
+  s_b527be4391b94c::t_c449b8b1f6855e 1-401
+internal/store/sessions.go
+  s_b527be4391b94c::t_8add57eefd3655 1-142
+internal/store/store.go
+  s_b527be4391b94c::t_c6f2a55f20116c 1-190
+internal/store/store_test.go
+  s_b527be4391b94c::t_02babc0d68a4db 1-393
+internal/store/sync_state.go
+  s_b527be4391b94c::t_353c178471f0c5 1-146
+internal/sync/hub.go
+  s_b527be4391b94c::t_b5bd2e1b7e7c1c 1-113
+web/.gitignore
+  s_5964aeedae3740::t_577736da491d27 1-3
+web/bun.lock
+  s_5964aeedae3740::t_a98ccf55ddf7ec 1-353
+web/index.html
+  s_5964aeedae3740::t_10561b2b1b7dbc 1-20
+web/package.json
+  s_5964aeedae3740::t_09fd8fd4b0986f 1-28
+web/src/App.tsx
+  s_5964aeedae3740::t_956cd975bff9db 1-166
+web/src/components/BulkBar.tsx
+  s_5964aeedae3740::t_efd59526b92e52 1-36
+web/src/components/Markdown.tsx
+  s_5964aeedae3740::t_6317a9f5c92f0e 1-129
+web/src/components/Popover.tsx
+  s_5964aeedae3740::t_f1b1fe290a9768 1-164
+web/src/components/SetupScreen.tsx
+  s_019308110267fb::t_b2748b3a98d0b6 1-161
+web/src/components/Sidebar.tsx
+  s_5964aeedae3740::t_f2588a188b816a 1-258
+web/src/components/Toasts.tsx
+  s_5964aeedae3740::t_9c630cd2dcf7e2 1-31
+web/src/components/TopBar.tsx
+  s_5964aeedae3740::t_4b623801c16c9a 1-211
+web/src/components/ui.tsx
+  s_5964aeedae3740::t_ade2667174cc16 1-188
+web/src/lib/api.ts
+  s_5964aeedae3740::t_08cb60c43d6aa6 1-96
+web/src/lib/appStore.ts
+  s_5964aeedae3740::t_49e6d7299c9786 1-37
+web/src/lib/columns.ts
+  s_b527be4391b94c::t_ac201ddab568de 1-57
+web/src/lib/derived.ts
+  s_5964aeedae3740::t_dacd784878fbb6 1-46
+web/src/lib/filters.ts
+  s_b527be4391b94c::t_ef216c7edf5816 1-61
+web/src/lib/fuzzy.test.ts
+  s_5964aeedae3740::t_8ee0e110c0f839 1-20
+web/src/lib/fuzzy.ts
+  s_5964aeedae3740::t_cc5108ccb7a755 1-45
+web/src/lib/keys.ts
+  s_5964aeedae3740::t_9068b84373455b 1-35
+web/src/lib/markdown.test.ts
+  s_019308110267fb::t_3d17774761bb5e 1-87
+web/src/lib/markdown.ts
+  s_019308110267fb::t_8b908fd0f57aee 1-401
+web/src/lib/ranking.test.ts
+  s_5964aeedae3740::t_526b5d5f78959d 1-30
+web/src/lib/ranking.ts
+  s_b527be4391b94c::t_68976e4d154178 1-62
+web/src/lib/store.test.ts
+  s_5964aeedae3740::t_0418eecbb96a52 1-286
+web/src/lib/time.ts
+  s_b527be4391b94c::t_2a4897562be04c 1-36
+web/src/lib/types.ts
+  s_5964aeedae3740::t_05cfeb9adbd229 1-196
+web/src/main.tsx
+  s_5964aeedae3740::t_ddc3c2b9ce4e7c 1-24
+web/src/styles/index.css
+  s_5964aeedae3740::t_cd667dcf707e5f 1-285
+web/tsconfig.json
+  s_5964aeedae3740::t_a5dbf4cb87a436 1-21
+web/vite.config.ts
+  s_5964aeedae3740::t_47293b6b4036eb 1-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "e089208f486079d1f19b858e6000f6ee3e970f69",
+  "prompts": {},
+  "sessions": {
+    "s_019308110267fb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "adfb81bb-6872-48c4-9dd2-963a3966c49c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Lee Pavelich <leepavelich@gmail.com>"
+    },
+    "s_5964aeedae3740": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "92b3335d-e331-4552-bff3-5f35c53782f5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Lee Pavelich <leepavelich@gmail.com>"
+    },
+    "s_b527be4391b94c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58cb30c6-e533-438e-a2ea-b60411ab1e5f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Lee Pavelich <leepavelich@gmail.com>"
+    }
+  }
+}
