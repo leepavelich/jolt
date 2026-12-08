@@ -94,7 +94,7 @@ export function Sidebar() {
 
   return (
     <aside
-      className={`flex shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-150 ${collapsed ? "w-[52px]" : "w-[220px]"}`}
+      className={`flex h-full min-h-0 shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-150 ${collapsed ? "w-[52px]" : "w-[220px]"}`}
     >
       <div className={`flex h-[46px] items-center gap-2 border-b border-line px-3 ${collapsed ? "justify-center px-0" : ""}`}>
         <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent">

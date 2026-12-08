@@ -860,6 +860,11 @@ export class Store {
     if (this.state.drawerKey !== key) this.set({ drawerKey: key });
   }
 
+  toggleDrawer(key: string) {
+    if (isTempKey(key)) return;
+    this.set({ drawerKey: this.state.drawerKey === key ? null : key });
+  }
+
   setSelection(selection: Set<string>) {
     this.set({ selection });
   }

@@ -225,12 +225,10 @@
     pointer-events: none;
   }
   .row-cv {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 38px;
+    contain: layout style;
   }
   .card-cv {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 96px;
+    contain: layout style;
   }
 }
 

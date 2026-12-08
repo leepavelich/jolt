@@ -89,7 +89,7 @@ export function BoardView() {
 
   const onOpen = useCallback((key: string) => {
     setFocusedKey(key);
-    store.openDrawer(key);
+    store.toggleDrawer(key);
   }, []);
 
   useBoardKeys(columns, focusedKey, setFocusedKey, data.board.columns);
@@ -97,7 +97,7 @@ export function BoardView() {
   const noSprint = isScrum && sprintId == null;
 
   return (
-    <div className="flex h-full gap-2.5 overflow-x-auto overflow-y-hidden px-3 pt-3">
+    <div className="flex min-h-0 flex-1 gap-2.5 overflow-x-auto overflow-y-hidden px-3 pt-3">
       {noSprint ? (
         <div className="flex flex-1 flex-col items-center justify-center text-center text-muted">
           <div className="mb-1 text-[14px] font-semibold text-fg">No active sprint</div>
@@ -269,7 +269,7 @@ const Column = memo(function Column({
 
   return (
     <section
-      className={`flex w-[288px] shrink-0 flex-col rounded-[10px] transition-colors duration-100 ${isTarget ? "bg-accent-soft/50" : ""}`}
+      className={`flex h-full min-h-0 w-[288px] shrink-0 flex-col rounded-[10px] transition-colors duration-100 ${isTarget ? "bg-accent-soft/50" : ""}`}
       onDragOver={(e) => {
         if (!draggingKey) return;
         e.preventDefault();

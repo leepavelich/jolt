@@ -330,4 +330,14 @@ describe("auth config", () => {
     expect(store.getState().me).toBeNull();
     expect(store.getState().toasts.at(-1)).toMatchObject({ kind: "error", detail: "broker unreachable" });
   });
+
+  test("toggleDrawer opens a ticket and closes it on second click", () => {
+    const store = new Store({} as Api);
+    store.toggleDrawer("ENG-1");
+    expect(store.getState().drawerKey).toBe("ENG-1");
+    store.toggleDrawer("ENG-2");
+    expect(store.getState().drawerKey).toBe("ENG-2");
+    store.toggleDrawer("ENG-2");
+    expect(store.getState().drawerKey).toBeNull();
+  });
 });

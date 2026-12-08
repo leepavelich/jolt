@@ -96,11 +96,11 @@ function Shell() {
   const createOpen = useStore((s) => s.createDraft !== null);
   const paletteOpen = useStore((s) => s.paletteOpen);
   return (
-    <div className="flex h-full bg-bg text-fg">
+    <div className="flex h-full overflow-hidden bg-bg text-fg">
       <Sidebar />
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <TopBar />
-        <div className="relative min-h-0 flex-1">
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           <BoardGate>{view === "board" ? <BoardView /> : <BacklogView />}</BoardGate>
         </div>
       </main>
