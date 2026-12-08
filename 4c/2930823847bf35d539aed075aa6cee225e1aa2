@@ -1,0 +1,39 @@
+web/src/App.tsx
+  s_019308110267fb::t_184a8869d02a61 99,101,103
+web/src/components/BacklogView.tsx
+  s_019308110267fb::t_89fab0292189fd 93,209
+web/src/components/BoardView.tsx
+  s_019308110267fb::t_3823771cda4dd8 92,100,272
+web/src/components/Sidebar.tsx
+  s_019308110267fb::t_86eace90e405c6 97
+web/src/lib/store.test.ts
+  s_05d56884581833::t_ac5891a78b9909 333-342
+web/src/lib/store.ts
+  s_019308110267fb::t_0c9d7e4b0fcee0 863-867
+web/src/styles/index.css
+  s_019308110267fb::t_8e93bb56fa2e81 228,231
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "4c2930823847bf35d539aed075aa6cee225e1aa2",
+  "prompts": {},
+  "sessions": {
+    "s_019308110267fb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "adfb81bb-6872-48c4-9dd2-963a3966c49c",
+        "model": "unknown"
+      },
+      "human_author": "Lee Pavelich <leepavelich@gmail.com>"
+    },
+    "s_05d56884581833": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eedea9ea-350c-4871-9ae6-a0a76a6f7824",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Lee Pavelich <leepavelich@gmail.com>"
+    }
+  }
+}
