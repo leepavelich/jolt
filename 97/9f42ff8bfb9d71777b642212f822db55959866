@@ -1,0 +1,97 @@
+broker/src/index.ts
+  s_ad85b7abc28c3a::t_7e3f2f2d0d52a6 1-293
+broker/README.md
+  s_ad85b7abc28c3a::t_72de29b4a04b04 1-68
+broker/src/index.test.ts
+  s_ad85b7abc28c3a::t_1c4860f4bd4fa6 1-303
+.env.example
+  s_ad85b7abc28c3a::t_4b9ff606e508ab 1-6,11-13
+.gitignore
+  s_ad85b7abc28c3a::t_94c70666970eb2 23-27
+CONTRACT.md
+  s_ad85b7abc28c3a::t_759c4161fadad2 13-15,49-75,78-80,83
+README.md
+  s_ad85b7abc28c3a::t_c0877c4a74fcbc 10,25-40,107-110,126-128
+broker/bun.lock
+  s_b7e666787c57f2::t_4ae49fa0b1de52 1-298
+broker/package.json
+  s_ad85b7abc28c3a::t_e37800cc3a0bb3 1-19
+broker/tsconfig.json
+  s_ad85b7abc28c3a::t_b7b8e047e6ab62 1-15
+broker/wrangler.toml
+  s_ad85b7abc28c3a::t_72833b0afe47e0 1-13
+cmd/jolt/main.go
+  s_ad85b7abc28c3a::t_f593febaaca276 59-65,95-100
+internal/auth/broker_test.go
+  s_ad85b7abc28c3a::t_aefe1ddeb240ce 1-214
+internal/auth/oauth.go
+  s_ad85b7abc28c3a::t_94997e8ab19051 1-2,8-9,19,22,57-59,63,69,75-143,150-164,180-188,200-204,217,233
+internal/auth/session.go
+  s_ad85b7abc28c3a::t_ee11fed31ce058 40-42,48-64,154-155,162
+internal/config/config.go
+  s_ad85b7abc28c3a::t_19fcb70351efa7 11,19-30,34-46,49-98,149-150,162-170
+internal/config/config_test.go
+  s_ad85b7abc28c3a::t_784014af83bfa3 54-129
+internal/server/auth_config_test.go
+  s_ad85b7abc28c3a::t_87aed4608e44e4 1-190
+internal/server/server.go
+  s_ad85b7abc28c3a::t_33f209554a2d48 66,245-255,258,260-264,266,268-283,287-330,332-335,337-345,353-355,359-361,372-376,380-382,386,392,401
+internal/server/server_test.go
+  s_ad85b7abc28c3a::t_32d3faecd6df42 449
+internal/store/settings.go
+  s_ad85b7abc28c3a::t_6037e6a4daea2e 1-86
+internal/store/settings_test.go
+  s_ad85b7abc28c3a::t_179bf49f57e8ba 1-35
+internal/store/store.go
+  s_ad85b7abc28c3a::t_9606798607d8ea 131-135
+web/src/components/SetupScreen.tsx
+  s_019308110267fb::t_66af73a0e09774 1,6-7,54-303,306,316,342-348,350
+web/src/lib/api.ts
+  s_e5b974e9f4f690::t_c56323fe95d9c5 2,65,84
+web/src/lib/store.test.ts
+  s_e5b974e9f4f690::t_4414f523f97bce 2,287-333
+web/src/lib/store.ts
+  s_e5b974e9f4f690::t_1bea682e2527aa 6,118-126,198,318-330
+web/src/lib/types.ts
+  s_e5b974e9f4f690::t_df5969eeaa2dcd 17-23,27-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "979f42ff8bfb9d71777b642212f822db55959866",
+  "prompts": {},
+  "sessions": {
+    "s_019308110267fb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "adfb81bb-6872-48c4-9dd2-963a3966c49c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Lee Pavelich <leepavelich@gmail.com>"
+    },
+    "s_ad85b7abc28c3a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "814226d7-237d-4d9f-99fd-cd4a4a165e86",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Lee Pavelich <leepavelich@gmail.com>"
+    },
+    "s_b7e666787c57f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a256f7-c6fe-7692-b872-204651fe8e72",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Lee Pavelich <leepavelich@gmail.com>"
+    },
+    "s_e5b974e9f4f690": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "42be6890-b90d-427f-a17d-16e9de6d36fe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Lee Pavelich <leepavelich@gmail.com>"
+    }
+  }
+}
