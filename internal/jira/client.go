@@ -124,6 +124,11 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 			return readErr
 		}
 		switch {
+		case resp.StatusCode == http.StatusUnauthorized && isScopeMismatch(data):
+			// Atlassian returns HTTP 401 ("Unauthorized; scope does not match") when
+			// an OAuth token lacks a granular scope. Refreshing won't fix it and
+			// mapping it to ErrReauth hides which endpoint failed.
+			return parseAPIError(http.StatusForbidden, method, path, data)
 		case resp.StatusCode == http.StatusUnauthorized && !refreshed:
 			refreshed = true
 			attempt--
@@ -178,6 +183,10 @@ func retryAfter(v string) time.Duration {
 		return 0
 	}
 	return min(d, 30*time.Second)
+}
+
+func isScopeMismatch(body []byte) bool {
+	return strings.Contains(strings.ToLower(string(body)), "scope")
 }
 
 func parseAPIError(status int, method, path string, body []byte) error {

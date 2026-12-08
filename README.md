@@ -51,7 +51,10 @@ Or start `./jolt` and paste the URL on the setup screen. Jolt proves each sign-i
      - `read:jira-user`
    - **Granular scopes (Jira Software / Agile REST API):**
      - `read:project:jira`
+     - `read:issue-details:jira`
+     - `read:jql:jira`
      - `read:board-scope:jira-software`
+     - `read:board-scope.admin:jira-software`
      - `write:board-scope:jira-software`
      - `read:sprint:jira-software`
      - `write:sprint:jira-software`

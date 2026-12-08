@@ -347,3 +347,24 @@ func TestGetBoardConfig(t *testing.T) {
 		t.Fatalf("board: %+v", b)
 	}
 }
+
+func TestScopeMismatchReturnsAPIErrorWithoutRefresh(t *testing.T) {
+	c, _, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		w.Write([]byte(`{"code":401,"message":"Unauthorized; scope does not match"}`))
+	})
+	_, err := c.GetBoard(context.Background(), 9)
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if errors.Is(err, ErrReauth) {
+		t.Fatalf("scope mismatch must not map to ErrReauth: %v", err)
+	}
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusForbidden || !strings.Contains(err.Error(), "scope does not match") {
+		t.Fatalf("expected 403 APIError with scope message, got %v", err)
+	}
+	if got := c.Tokens.(*staticTokens).refreshes; got != 0 {
+		t.Fatalf("expected 0 refreshes on scope mismatch, got %d", got)
+	}
+}
