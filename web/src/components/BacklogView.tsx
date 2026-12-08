@@ -8,7 +8,7 @@ import { isTempKey } from "../lib/store";
 import { dateRange } from "../lib/time";
 import type { Issue, Sprint } from "../lib/types";
 import { AssigneePopover, PriorityPopover, RowMenu, StatusPopover } from "./pickers";
-import { Avatar, formatPoints, IssueTypeIcon, PriorityIcon, statusColor } from "./ui";
+import { Avatar, formatCost, formatPoints, IssueTypeIcon, PriorityIcon, statusColor } from "./ui";
 
 interface Section {
   id: string;
@@ -226,6 +226,7 @@ export function BacklogView() {
           onLeave={onLeave}
           onDropAt={onDropAt}
           isKanban={data.board.type !== "scrum"}
+          costField={!!data.board.costEstimateField}
         />
       ))}
     </div>
@@ -249,6 +250,7 @@ interface SectionProps {
   onLeave: (section: string) => void;
   onDropAt: (section: string, index: DropIndex) => void;
   isKanban: boolean;
+  costField: boolean;
 }
 
 const SectionView = memo(function SectionView({
@@ -268,19 +270,22 @@ const SectionView = memo(function SectionView({
   onLeave,
   onDropAt,
   isKanban,
+  costField,
 }: SectionProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const { sprint, issues } = section;
   const stats = useMemo(() => {
     let points = 0;
+    let cost = 0;
     const cat = { new: 0, indeterminate: 0, done: 0 } as Record<string, number>;
     for (const i of issues) {
       const p = i.storyPoints ?? 0;
       points += p;
+      cost += i.costEstimate ?? 0;
       const key = i.statusCategory in cat ? i.statusCategory : "new";
       cat[key] += p;
     }
-    return { points, cat };
+    return { points, cost, cat };
   }, [issues]);
 
   const indexAt = (clientY: number): number => {
@@ -375,6 +380,11 @@ const SectionView = memo(function SectionView({
           {issues.length} issue{issues.length === 1 ? "" : "s"}
         </span>
         <span className="num w-[52px] text-right text-[11.5px] text-muted">{formatPoints(stats.points)} pts</span>
+        {stats.cost > 0 && (
+          <span className="num text-right text-[11.5px] text-ok/80" title="Cost estimate">
+            {formatCost(stats.cost)}
+          </span>
+        )}
       </header>
 
       {!collapsed && (
@@ -405,6 +415,7 @@ const SectionView = memo(function SectionView({
               onOpen={onOpen}
               onDragStart={onDragStart}
               onDragEnd={onDragEnd}
+              costField={costField}
             />
           ))}
           {dropIndex === issues.length && issues.length > 0 && <div className="drop-bar absolute right-2 bottom-0 left-2" />}
@@ -435,6 +446,7 @@ interface RowProps {
   onOpen: (key: string) => void;
   onDragStart: (key: string, section: string, e: React.DragEvent) => void;
   onDragEnd: () => void;
+  costField: boolean;
 }
 
 type Pop = "status" | "assignee" | "priority" | "menu";
@@ -450,11 +462,12 @@ const Row = memo(function Row({
   onOpen,
   onDragStart,
   onDragEnd,
+  costField,
 }: RowProps) {
   const pending = useIsPending(issue.key);
   const temp = isTempKey(issue.key);
   const [pop, setPop] = useState<{ kind: Pop; el: HTMLElement } | null>(null);
-  const [editingPoints, setEditingPoints] = useState(false);
+  const [editing, setEditing] = useState<EstimateField | null>(null);
   const close = useCallback(() => setPop(null), []);
   const open = (kind: Pop) => (e: React.MouseEvent<HTMLElement>) => {
     e.stopPropagation();
@@ -464,7 +477,7 @@ const Row = memo(function Row({
   return (
     <div
       data-row={issue.key}
-      draggable={!temp && !editingPoints}
+      draggable={!temp && !editing}
       onDragStart={(e) => onDragStart(issue.key, sectionId, e)}
       onDragEnd={onDragEnd}
       onClick={(e) => {
@@ -514,13 +527,13 @@ const Row = memo(function Row({
         <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: statusColor(issue.statusCategory) }} />
         <span className="truncate">{issue.statusName}</span>
       </button>
-      {editingPoints ? (
-        <PointsInput issue={issue} onDone={() => setEditingPoints(false)} />
+      {editing === "storyPoints" ? (
+        <EstimateInput issue={issue} field="storyPoints" onDone={() => setEditing(null)} />
       ) : (
         <button
           onClick={(e) => {
             e.stopPropagation();
-            if (!temp) setEditingPoints(true);
+            if (!temp) setEditing("storyPoints");
           }}
           className={`num h-[22px] w-[30px] shrink-0 rounded-[5px] border text-center text-[11.5px] ${
             issue.storyPoints == null ? "border-transparent text-faint hover:border-line" : "border-line text-muted hover:border-line-strong"
@@ -530,6 +543,23 @@ const Row = memo(function Row({
           {issue.storyPoints == null ? "–" : formatPoints(issue.storyPoints)}
         </button>
       )}
+      {(costField || issue.costEstimate != null) &&
+        (editing === "costEstimate" ? (
+          <EstimateInput issue={issue} field="costEstimate" onDone={() => setEditing(null)} />
+        ) : (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!temp) setEditing("costEstimate");
+            }}
+            className={`num h-[22px] min-w-[44px] shrink-0 rounded-[5px] border px-1 text-center font-mono text-[11px] tabular-nums ${
+              issue.costEstimate == null ? "border-transparent text-faint hover:border-line" : "border-ok/30 bg-ok/10 text-ok hover:border-ok/60"
+            }`}
+            title="Cost estimate"
+          >
+            {issue.costEstimate == null ? "$–" : formatCost(issue.costEstimate)}
+          </button>
+        ))}
       <button onClick={open("assignee")} disabled={temp} className="shrink-0 rounded-full hover:ring-2 hover:ring-line-strong" title={issue.assignee?.displayName ?? "Assign"}>
         <Avatar user={issue.assignee} size={20} />
       </button>
@@ -552,8 +582,11 @@ const Row = memo(function Row({
   );
 });
 
-function PointsInput({ issue, onDone }: { issue: Issue; onDone: () => void }) {
-  const [value, setValue] = useState(issue.storyPoints == null ? "" : String(issue.storyPoints));
+type EstimateField = "storyPoints" | "costEstimate";
+
+function EstimateInput({ issue, field, onDone }: { issue: Issue; field: EstimateField; onDone: () => void }) {
+  const current = issue[field];
+  const [value, setValue] = useState(current == null ? "" : String(current));
   const done = useRef(false);
   const commit = () => {
     if (done.current) return;
@@ -564,7 +597,7 @@ function PointsInput({ issue, onDone }: { issue: Issue; onDone: () => void }) {
       onDone();
       return;
     }
-    if (next !== issue.storyPoints) void store.updateIssue(issue.key, { storyPoints: next });
+    if (next !== current) void store.updateIssue(issue.key, { [field]: next });
     onDone();
   };
   return (
@@ -587,7 +620,8 @@ function PointsInput({ issue, onDone }: { issue: Issue; onDone: () => void }) {
           onDone();
         }
       }}
-      className="num h-[22px] w-[38px] shrink-0 rounded-[5px] border border-accent bg-bg text-center text-[11.5px] outline-none"
+      aria-label={field === "costEstimate" ? "Cost estimate" : "Story points"}
+      className={`num h-[22px] shrink-0 rounded-[5px] border border-accent bg-bg text-center text-[11.5px] outline-none ${field === "costEstimate" ? "w-[64px]" : "w-[38px]"}`}
     />
   );
 }

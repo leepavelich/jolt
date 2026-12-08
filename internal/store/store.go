@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS boards (
 	position INTEGER NOT NULL DEFAULT 0,
 	listed INTEGER NOT NULL DEFAULT 1,
 	estimation_field TEXT NOT NULL DEFAULT '',
+	cost_estimate_field TEXT NOT NULL DEFAULT '',
 	filter_id INTEGER NOT NULL DEFAULT 0,
 	columns_json TEXT,
 	meta_json TEXT NOT NULL DEFAULT '{}',
@@ -84,6 +85,7 @@ CREATE TABLE IF NOT EXISTS issues (
 	rank TEXT NOT NULL DEFAULT '',
 	status_id TEXT NOT NULL DEFAULT '',
 	updated_at TEXT NOT NULL DEFAULT '',
+	cost_estimate REAL,
 	data TEXT NOT NULL,
 	PRIMARY KEY (site_id, board_id, key)
 );
@@ -155,7 +157,52 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrating schema: %w", err)
 	}
+	if err := migrateColumns(ctx, db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrating columns: %w", err)
+	}
 	return &Store{Q: Q{db}, db: db}, nil
+}
+
+// addedColumns are columns introduced after a table was first created. Open
+// adds any that an existing database is missing, keeping its rows.
+var addedColumns = []struct{ table, column, def string }{
+	{"boards", "cost_estimate_field", "TEXT NOT NULL DEFAULT ''"},
+	{"issues", "cost_estimate", "REAL"},
+}
+
+func migrateColumns(ctx context.Context, db *sql.DB) error {
+	for _, c := range addedColumns {
+		has, err := hasColumn(ctx, db, c.table, c.column)
+		if err != nil {
+			return err
+		}
+		if has {
+			continue
+		}
+		if _, err := db.ExecContext(ctx, "ALTER TABLE "+c.table+" ADD COLUMN "+c.column+" "+c.def); err != nil {
+			return fmt.Errorf("adding %s.%s: %w", c.table, c.column, err)
+		}
+	}
+	return nil
+}
+
+func hasColumn(ctx context.Context, db *sql.DB, table, column string) (bool, error) {
+	rows, err := db.QueryContext(ctx, "SELECT name FROM pragma_table_info(?)", table)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return false, err
+		}
+		if name == column {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
 }
 
 func (s *Store) Close() error { return s.db.Close() }

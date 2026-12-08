@@ -61,18 +61,18 @@ func (q *Q) ListBoards(ctx context.Context, siteID string) ([]model.BoardSummary
 	return out, st.LastSyncedAt, nil
 }
 
-// SaveBoardConfig stores the board's columns, estimation field and meta lists.
+// SaveBoardConfig stores the board's columns, estimation and cost fields and meta lists.
 func (q *Q) SaveBoardConfig(ctx context.Context, siteID string, b model.Board, meta BoardMeta) error {
 	cols, _ := json.Marshal(b.Columns)
 	metaJSON, _ := json.Marshal(meta)
 	_, err := q.q.ExecContext(ctx, `INSERT INTO boards (site_id, id, name, type, project_key, project_name, listed,
-			estimation_field, filter_id, columns_json, meta_json, config_at)
-		VALUES (?,?,?,?,?,?,0,?,?,?,?,?)
+			estimation_field, cost_estimate_field, filter_id, columns_json, meta_json, config_at)
+		VALUES (?,?,?,?,?,?,0,?,?,?,?,?,?)
 		ON CONFLICT (site_id, id) DO UPDATE SET name = excluded.name, type = excluded.type,
 			project_key = excluded.project_key, project_name = excluded.project_name,
-			estimation_field = excluded.estimation_field, filter_id = excluded.filter_id,
+			estimation_field = excluded.estimation_field, cost_estimate_field = excluded.cost_estimate_field, filter_id = excluded.filter_id,
 			columns_json = excluded.columns_json, meta_json = excluded.meta_json, config_at = excluded.config_at`,
-		siteID, b.ID, b.Name, b.Type, b.ProjectKey, b.ProjectName, b.EstimationField, b.FilterID, string(cols), string(metaJSON), nowMS())
+		siteID, b.ID, b.Name, b.Type, b.ProjectKey, b.ProjectName, b.EstimationField, b.CostEstimateField, b.FilterID, string(cols), string(metaJSON), nowMS())
 	return err
 }
 
@@ -84,9 +84,9 @@ func (q *Q) GetBoard(ctx context.Context, siteID string, boardID int) (model.Boa
 		metaJSON string
 		meta     BoardMeta
 	)
-	err := q.q.QueryRowContext(ctx, `SELECT id, name, type, project_key, project_name, estimation_field, filter_id, columns_json, meta_json
+	err := q.q.QueryRowContext(ctx, `SELECT id, name, type, project_key, project_name, estimation_field, cost_estimate_field, filter_id, columns_json, meta_json
 		FROM boards WHERE site_id = ? AND id = ?`, siteID, boardID).
-		Scan(&b.ID, &b.Name, &b.Type, &b.ProjectKey, &b.ProjectName, &b.EstimationField, &b.FilterID, &cols, &metaJSON)
+		Scan(&b.ID, &b.Name, &b.Type, &b.ProjectKey, &b.ProjectName, &b.EstimationField, &b.CostEstimateField, &b.FilterID, &cols, &metaJSON)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && !cols.Valid) {
 		return model.Board{}, BoardMeta{}, ErrNotFound
 	}

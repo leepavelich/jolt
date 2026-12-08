@@ -368,3 +368,129 @@ func TestScopeMismatchReturnsAPIErrorWithoutRefresh(t *testing.T) {
 		t.Fatalf("expected 0 refreshes on scope mismatch, got %d", got)
 	}
 }
+
+func costFieldsHandler(w http.ResponseWriter) {
+	json.NewEncoder(w).Encode([]map[string]any{
+		{"id": "customfield_10016", "name": "Story point estimate", "schema": map[string]any{"type": "number"}},
+		{"id": "customfield_20001", "name": "Cost Estimate", "schema": map[string]any{"type": "string"}},
+		{"id": "customfield_20002", "name": "cost estimate", "schema": map[string]any{"type": "number"}},
+		{"id": "customfield_20003", "name": "Estimated Cost", "schema": map[string]any{"type": "number"}},
+	})
+}
+
+func TestCostEstimateFieldDiscoveredByName(t *testing.T) {
+	cases := []struct {
+		name    string
+		handler func(http.ResponseWriter)
+		want    string
+	}{
+		{"prefers estimated cost over cost estimate, ignores non-number", costFieldsHandler, "customfield_20003"},
+		{"falls back to cost estimate", func(w http.ResponseWriter) {
+			json.NewEncoder(w).Encode([]map[string]any{{"id": "customfield_30000", "name": "COST ESTIMATE", "schema": map[string]any{"type": "number"}}})
+		}, "customfield_30000"},
+		{"absent", fieldsHandler, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) { tc.handler(w) })
+			f, err := c.fieldIDs(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if f.CostEstimate != tc.want {
+				t.Fatalf("cost field = %q, want %q", f.CostEstimate, tc.want)
+			}
+		})
+	}
+}
+
+func TestCostEstimateParseUpdateCreate(t *testing.T) {
+	c, calls, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/rest/api/3/field":
+			costFieldsHandler(w)
+		case r.URL.Path == "/rest/agile/1.0/board/9":
+			w.Write([]byte(`{"id":9,"name":"Eng","type":"scrum","location":{"projectKey":"ENG"}}`))
+		case r.URL.Path == "/rest/agile/1.0/board/9/configuration":
+			w.Write([]byte(`{"filter":{"id":"1"},"columnConfig":{"columns":[]},"estimation":{"type":"field","field":{"fieldId":"customfield_10016"}}}`))
+		case r.URL.Path == "/rest/api/3/status":
+			w.Write([]byte(`[]`))
+		case r.URL.Path == "/rest/api/3/search/jql":
+			raw := rawIssueJSON("A-1", "0|a", nil, 3)
+			raw["fields"].(map[string]any)["customfield_20003"] = 70.5
+			json.NewEncoder(w).Encode(map[string]any{"issues": []any{raw, rawIssueJSON("A-2", "0|b", nil, nil)}, "isLast": true})
+		case r.Method == http.MethodPost && r.URL.Path == "/rest/api/3/issue":
+			w.Write([]byte(`{"id":"10","key":"A-9"}`))
+		default:
+			w.WriteHeader(204)
+		}
+	})
+	ctx := context.Background()
+	board, err := c.GetBoard(ctx, 9)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if board.CostEstimateField != "customfield_20003" {
+		t.Fatalf("board cost field: %q", board.CostEstimateField)
+	}
+	issues, err := c.GetIssues(ctx, board, []string{"A-1", "A-2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(issues) != 2 || issues[0].CostEstimate == nil || *issues[0].CostEstimate != 70.5 || issues[1].CostEstimate != nil {
+		t.Fatalf("parsed cost: %+v", issues)
+	}
+	var search recorded
+	for _, call := range *calls {
+		if call.path == "/rest/api/3/search/jql" {
+			search = call
+		}
+	}
+	if !strings.Contains(fmt.Sprint(search.body["fields"]), "customfield_20003") {
+		t.Fatalf("cost field not requested: %v", search.body["fields"])
+	}
+
+	*calls = nil
+	if err := c.UpdateIssue(ctx, board, "A-1", IssueUpdate{CostEstimateSet: true, CostEstimate: model.FloatPtr(120)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.UpdateIssue(ctx, model.Board{}, "A-2", IssueUpdate{CostEstimateSet: true}); err != nil {
+		t.Fatal(err)
+	}
+	set := (*calls)[0].body["fields"].(map[string]any)
+	if set["customfield_20003"] != 120.0 {
+		t.Fatalf("set cost: %v", set)
+	}
+	cleared := (*calls)[1].body["fields"].(map[string]any)
+	if v, ok := cleared["customfield_20003"]; !ok || v != nil {
+		t.Fatalf("clearing cost via discovered field must send null: %v", cleared)
+	}
+
+	*calls = nil
+	if _, err := c.CreateIssue(ctx, board, CreateIssueInput{Summary: "New", IssueType: "Task", CostEstimate: model.FloatPtr(45)}); err != nil {
+		t.Fatal(err)
+	}
+	created := (*calls)[0]
+	if created.method != http.MethodPost || created.body["fields"].(map[string]any)["customfield_20003"] != 45.0 {
+		t.Fatalf("create body: %+v", created)
+	}
+}
+
+func TestUpdateCostEstimateWithoutFieldFails(t *testing.T) {
+	c, calls, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/rest/api/3/field" {
+			fieldsHandler(w)
+			return
+		}
+		w.WriteHeader(204)
+	})
+	err := c.UpdateIssue(context.Background(), model.Board{}, "A-1", IssueUpdate{CostEstimateSet: true, CostEstimate: model.FloatPtr(5)})
+	if err == nil {
+		t.Fatal("expected an error when the site has no cost field")
+	}
+	for _, call := range *calls {
+		if call.method == http.MethodPut {
+			t.Fatalf("must not write without a cost field: %+v", call)
+		}
+	}
+}

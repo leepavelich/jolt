@@ -16,17 +16,18 @@ import (
 // one of the issues being moved.
 var ErrBadRankTarget = errors.New("rank target is not on this board")
 
-const issueCols = `key, sprint_id, rank_index, data`
+const issueCols = `key, sprint_id, rank_index, cost_estimate, data`
 
 func scanIssue(sc interface{ Scan(...any) error }, boardID int) (model.Issue, error) {
 	var (
 		key    string
 		sprint sql.NullInt64
 		idx    int
+		cost   sql.NullFloat64
 		data   string
 		iss    model.Issue
 	)
-	if err := sc.Scan(&key, &sprint, &idx, &data); err != nil {
+	if err := sc.Scan(&key, &sprint, &idx, &cost, &data); err != nil {
 		return iss, err
 	}
 	if err := json.Unmarshal([]byte(data), &iss); err != nil {
@@ -36,6 +37,10 @@ func scanIssue(sc interface{ Scan(...any) error }, boardID int) (model.Issue, er
 	iss.SprintID = nil
 	if sprint.Valid {
 		iss.SprintID = model.IntPtr(int(sprint.Int64))
+	}
+	iss.CostEstimate = nil
+	if cost.Valid {
+		iss.CostEstimate = model.FloatPtr(cost.Float64)
 	}
 	if iss.Labels == nil {
 		iss.Labels = []string{}
@@ -104,6 +109,13 @@ func sprintArg(id *int) any {
 	return *id
 }
 
+func floatArg(v *float64) any {
+	if v == nil {
+		return nil
+	}
+	return *v
+}
+
 func encodeIssue(iss model.Issue) (string, error) {
 	iss.RankIndex = 0
 	b, err := json.Marshal(iss)
@@ -117,11 +129,11 @@ func (q *Q) SaveIssue(ctx context.Context, siteID string, iss model.Issue) error
 	if err != nil {
 		return err
 	}
-	_, err = q.q.ExecContext(ctx, `INSERT INTO issues (site_id, board_id, key, id, sprint_id, rank_index, rank, status_id, updated_at, data)
-		VALUES (?1, ?2, ?3, ?4, ?5, (SELECT COALESCE(MAX(rank_index) + 1, 0) FROM issues WHERE site_id = ?1 AND board_id = ?2), ?6, ?7, ?8, ?9)
+	_, err = q.q.ExecContext(ctx, `INSERT INTO issues (site_id, board_id, key, id, sprint_id, rank_index, rank, status_id, updated_at, cost_estimate, data)
+		VALUES (?1, ?2, ?3, ?4, ?5, (SELECT COALESCE(MAX(rank_index) + 1, 0) FROM issues WHERE site_id = ?1 AND board_id = ?2), ?6, ?7, ?8, ?9, ?10)
 		ON CONFLICT (site_id, board_id, key) DO UPDATE SET id = excluded.id, sprint_id = excluded.sprint_id, rank = excluded.rank,
-			status_id = excluded.status_id, updated_at = excluded.updated_at, data = excluded.data`,
-		siteID, iss.BoardID, iss.Key, iss.ID, sprintArg(iss.SprintID), iss.Rank, iss.StatusID, iss.UpdatedAt, data)
+			status_id = excluded.status_id, updated_at = excluded.updated_at, cost_estimate = excluded.cost_estimate, data = excluded.data`,
+		siteID, iss.BoardID, iss.Key, iss.ID, sprintArg(iss.SprintID), iss.Rank, iss.StatusID, iss.UpdatedAt, floatArg(iss.CostEstimate), data)
 	return err
 }
 
@@ -137,8 +149,8 @@ func (q *Q) ReplaceBoardIssues(ctx context.Context, siteID string, boardID int, 
 		if err != nil {
 			return err
 		}
-		if _, err := q.q.ExecContext(ctx, `INSERT OR REPLACE INTO issues (site_id, board_id, key, id, sprint_id, rank_index, rank, status_id, updated_at, data)
-			VALUES (?,?,?,?,?,?,?,?,?,?)`, siteID, boardID, iss.Key, iss.ID, sprintArg(iss.SprintID), i, iss.Rank, iss.StatusID, iss.UpdatedAt, data); err != nil {
+		if _, err := q.q.ExecContext(ctx, `INSERT OR REPLACE INTO issues (site_id, board_id, key, id, sprint_id, rank_index, rank, status_id, updated_at, cost_estimate, data)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?)`, siteID, boardID, iss.Key, iss.ID, sprintArg(iss.SprintID), i, iss.Rank, iss.StatusID, iss.UpdatedAt, floatArg(iss.CostEstimate), data); err != nil {
 			return err
 		}
 	}

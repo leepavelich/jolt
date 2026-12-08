@@ -238,6 +238,9 @@ func (e *Engine) Update(ctx context.Context, s Session, boardID int, key string,
 	if upd.StoryPoints != nil && *upd.StoryPoints < 0 {
 		return "", model.Issue{}, invalid("storyPoints cannot be negative")
 	}
+	if upd.CostEstimate != nil && *upd.CostEstimate < 0 {
+		return "", model.Issue{}, invalid("costEstimate cannot be negative")
+	}
 	m := &Mutation{BoardID: board.ID, Kind: "update", Keys: []string{key}, board: board, Payload: upd}
 	m.run = func(ctx context.Context, p jira.Provider, board model.Board) error {
 		return p.UpdateIssue(ctx, board, key, upd)
@@ -269,6 +272,12 @@ func (e *Engine) Update(ctx context.Context, s Session, boardID int, key string,
 			iss.StoryPoints = nil
 			if upd.StoryPoints != nil {
 				iss.StoryPoints = model.FloatPtr(*upd.StoryPoints)
+			}
+		}
+		if upd.CostEstimateSet {
+			iss.CostEstimate = nil
+			if upd.CostEstimate != nil {
+				iss.CostEstimate = model.FloatPtr(*upd.CostEstimate)
 			}
 		}
 		if upd.Priority != nil {

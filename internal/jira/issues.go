@@ -16,10 +16,11 @@ import (
 )
 
 type fieldIDs struct {
-	Sprint      string
-	Rank        string
-	EpicLink    string
-	StoryPoints []string
+	Sprint       string
+	Rank         string
+	EpicLink     string
+	StoryPoints  []string
+	CostEstimate string
 }
 
 type statusInfo struct{ Name, Category string }
@@ -47,6 +48,7 @@ func (c *Client) fieldIDs(ctx context.Context) (fieldIDs, error) {
 		return fieldIDs{}, err
 	}
 	var f fieldIDs
+	preferredCost := false
 	for _, fd := range raw {
 		switch fd.Schema.Custom {
 		case "com.pyxis.greenhopper.jira:gh-sprint":
@@ -56,10 +58,19 @@ func (c *Client) fieldIDs(ctx context.Context) (fieldIDs, error) {
 		case "com.pyxis.greenhopper.jira:gh-epic-link":
 			f.EpicLink = fd.ID
 		}
-		switch strings.ToLower(fd.Name) {
+		if fd.Schema.Type != "number" {
+			continue
+		}
+		switch strings.ToLower(strings.TrimSpace(fd.Name)) {
 		case "story points", "story point estimate":
-			if fd.Schema.Type == "number" {
-				f.StoryPoints = append(f.StoryPoints, fd.ID)
+			f.StoryPoints = append(f.StoryPoints, fd.ID)
+		case "estimated cost":
+			if !preferredCost {
+				f.CostEstimate, preferredCost = fd.ID, true
+			}
+		case "cost estimate":
+			if f.CostEstimate == "" {
+				f.CostEstimate = fd.ID
 			}
 		}
 	}
@@ -99,7 +110,7 @@ func (c *Client) statusMap(ctx context.Context) (map[string]statusInfo, error) {
 
 func (c *Client) issueFields(f fieldIDs, board model.Board) []string {
 	out := []string{"summary", "description", "status", "issuetype", "priority", "assignee", "reporter", "labels", "parent", "created", "updated"}
-	for _, id := range []string{f.Sprint, f.Rank, f.EpicLink, board.EstimationField} {
+	for _, id := range []string{f.Sprint, f.Rank, f.EpicLink, board.EstimationField, board.CostEstimateField, f.CostEstimate} {
 		if id != "" && !slices.Contains(out, id) {
 			out = append(out, id)
 		}
@@ -236,6 +247,13 @@ func parseIssue(raw rawIssue, f fieldIDs, board model.Board, siteURL string, spr
 		var pts float64
 		if id != "" && get(id, &pts) && !math.IsNaN(pts) {
 			iss.StoryPoints = model.FloatPtr(pts)
+			break
+		}
+	}
+	for _, id := range []string{board.CostEstimateField, f.CostEstimate} {
+		var cost float64
+		if id != "" && get(id, &cost) && !math.IsNaN(cost) {
+			iss.CostEstimate = model.FloatPtr(cost)
 			break
 		}
 	}
@@ -513,7 +531,22 @@ func (c *Client) TransitionIssue(ctx context.Context, key, transitionID string) 
 	return c.do(ctx, http.MethodPost, "/rest/api/3/issue/"+url.PathEscape(key)+"/transitions", nil, body, nil)
 }
 
-func updateFields(board model.Board, upd IssueUpdate) map[string]any {
+// costField is the board's cost estimate field, falling back to the one
+// discovered from the site's field list.
+func costField(board model.Board, f fieldIDs) string {
+	return firstNonEmpty(board.CostEstimateField, f.CostEstimate)
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func updateFields(board model.Board, costID string, upd IssueUpdate) map[string]any {
 	fields := map[string]any{}
 	if upd.Summary != nil {
 		fields["summary"] = *upd.Summary
@@ -535,6 +568,13 @@ func updateFields(board model.Board, upd IssueUpdate) map[string]any {
 			fields[board.EstimationField] = *upd.StoryPoints
 		}
 	}
+	if upd.CostEstimateSet && costID != "" {
+		if upd.CostEstimate == nil {
+			fields[costID] = nil
+		} else {
+			fields[costID] = *upd.CostEstimate
+		}
+	}
 	if upd.Priority != nil {
 		fields["priority"] = map[string]string{"name": *upd.Priority}
 	}
@@ -552,7 +592,17 @@ func (c *Client) UpdateIssue(ctx context.Context, board model.Board, key string,
 	if upd.StoryPointsSet && board.EstimationField == "" {
 		return fmt.Errorf("board %q has no story points field configured", board.Name)
 	}
-	fields := updateFields(board, upd)
+	costID := board.CostEstimateField
+	if upd.CostEstimateSet && costID == "" {
+		f, err := c.fieldIDs(ctx)
+		if err != nil {
+			return err
+		}
+		if costID = costField(board, f); costID == "" {
+			return fmt.Errorf("site has no cost estimate field")
+		}
+	}
+	fields := updateFields(board, costID, upd)
 	if len(fields) == 0 {
 		return nil
 	}
@@ -577,6 +627,15 @@ func (c *Client) CreateIssue(ctx context.Context, board model.Board, in CreateIs
 	if len(in.Labels) > 0 {
 		fields["labels"] = in.Labels
 	}
+	if in.CostEstimate != nil {
+		f, err := c.fieldIDs(ctx)
+		if err != nil {
+			return model.Issue{}, err
+		}
+		if id := costField(board, f); id != "" {
+			fields[id] = *in.CostEstimate
+		}
+	}
 	var created struct {
 		ID  string `json:"id"`
 		Key string `json:"key"`
@@ -598,7 +657,7 @@ func (c *Client) CreateIssue(ctx context.Context, board model.Board, in CreateIs
 	issues, err := c.GetIssues(ctx, board, []string{created.Key})
 	if err != nil || len(issues) == 0 {
 		iss := model.Issue{ID: created.ID, Key: created.Key, BoardID: board.ID, Summary: in.Summary, DescriptionMD: in.DescriptionMD,
-			IssueType: in.IssueType, Priority: in.Priority, SprintID: in.SprintID, Labels: in.Labels, URL: c.Site + "/browse/" + created.Key}
+			IssueType: in.IssueType, Priority: in.Priority, SprintID: in.SprintID, CostEstimate: in.CostEstimate, Labels: in.Labels, URL: c.Site + "/browse/" + created.Key}
 		return iss, followUp
 	}
 	return issues[0], followUp

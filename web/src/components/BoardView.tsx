@@ -7,7 +7,7 @@ import { isTypingTarget } from "../lib/keys";
 import { hintForDrop, isNoopDrop, sortedIssues } from "../lib/ranking";
 import { isTempKey } from "../lib/store";
 import type { BoardColumn, Issue } from "../lib/types";
-import { Avatar, formatPoints, IssueTypeIcon, PointsBadge, PriorityIcon, StatusDot } from "./ui";
+import { Avatar, CostBadge, formatCost, formatPoints, IssueTypeIcon, PointsBadge, PriorityIcon, StatusDot } from "./ui";
 
 interface DragInfo {
   key: string;
@@ -43,7 +43,7 @@ export function BoardView() {
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
   const [panning, setPanning] = useState(false);
   const boardRef = useRef<HTMLDivElement>(null);
-  const pan = useRef<{ startX: number; startScrollLeft: number; pointerId: number } | null>(null);
+  const pan = useRef<{ startX: number; startY: number; startScrollLeft: number; startScrollTop: number; pointerId: number } | null>(null);
   const drag = useRef<DragInfo | null>(null);
   const columnsRef = useRef(columns);
   columnsRef.current = columns;
@@ -101,10 +101,16 @@ export function BoardView() {
     if (target?.closest('[data-card], button, input, textarea, select, a')) return;
     const el = boardRef.current;
     if (!el) return;
-    // Let native horizontal scrollbar drags pass through untouched.
+    // Let native horizontal/vertical scrollbar drags pass through untouched.
     const rect = el.getBoundingClientRect();
-    if (e.clientY >= rect.bottom - 14) return;
-    pan.current = { startX: e.clientX, startScrollLeft: el.scrollLeft, pointerId: e.pointerId };
+    if (e.clientY >= rect.bottom - 14 || e.clientX >= rect.right - 14) return;
+    pan.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      startScrollLeft: el.scrollLeft,
+      startScrollTop: el.scrollTop,
+      pointerId: e.pointerId,
+    };
     el.setPointerCapture(e.pointerId);
     setPanning(true);
   }, []);
@@ -114,6 +120,7 @@ export function BoardView() {
     const el = boardRef.current;
     if (!p || !el) return;
     el.scrollLeft = p.startScrollLeft - (e.clientX - p.startX);
+    el.scrollTop = p.startScrollTop - (e.clientY - p.startY);
   }, []);
 
   const endPan = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
@@ -134,6 +141,8 @@ export function BoardView() {
       const edge = 72;
       if (e.clientX < rect.left + edge) el.scrollLeft -= 18;
       else if (e.clientX > rect.right - edge) el.scrollLeft += 18;
+      if (e.clientY < rect.top + edge) el.scrollTop -= 18;
+      else if (e.clientY > rect.bottom - edge) el.scrollTop += 18;
     },
     [draggingKey],
   );
@@ -150,35 +159,37 @@ export function BoardView() {
       onPointerUp={endPan}
       onPointerCancel={endPan}
       onDragOver={onBoardDragOver}
-      className={`board-scroll flex min-h-0 flex-1 gap-2.5 overflow-x-scroll overflow-y-hidden px-3 pt-3 ${
+      className={`board-scroll min-h-0 flex-1 overflow-scroll px-3 ${
         panning ? "cursor-grabbing select-none" : "cursor-grab"
       }`}
     >
       {noSprint ? (
-        <div className="flex flex-1 flex-col items-center justify-center text-center text-muted">
+        <div className="flex h-full flex-col items-center justify-center text-center text-muted">
           <div className="mb-1 text-[14px] font-semibold text-fg">No active sprint</div>
           <div className="text-[12.5px]">Plan one in Backlog & Sprints (press 2).</div>
         </div>
       ) : (
-        data.board.columns.map((col, i) => (
-          <Column
-            key={col.id}
-            col={col}
-            colIndex={i}
-            issues={columns[i]}
-            dropIndex={drop?.col === i ? drop.index : null}
-            draggingKey={draggingKey}
-            focusedKey={focusedKey}
-            onCardDragStart={onCardDragStart}
-            onDragEnd={onDragEnd}
-            onDragOverAt={onColumnDragOver}
-            onLeave={onColumnLeave}
-            onDropAt={onColumnDrop}
-            onOpen={onOpen}
-          />
-        ))
+        <div className="flex min-h-full w-max min-w-full items-stretch gap-2.5 pb-6">
+          {data.board.columns.map((col, i) => (
+            <Column
+              key={col.id}
+              col={col}
+              colIndex={i}
+              issues={columns[i]}
+              dropIndex={drop?.col === i ? drop.index : null}
+              draggingKey={draggingKey}
+              focusedKey={focusedKey}
+              onCardDragStart={onCardDragStart}
+              onDragEnd={onDragEnd}
+              onDragOverAt={onColumnDragOver}
+              onLeave={onColumnLeave}
+              onDropAt={onColumnDrop}
+              onOpen={onOpen}
+            />
+          ))}
+          <div className="w-1 shrink-0" />
+        </div>
       )}
-      <div className="w-1 shrink-0" />
     </div>
   );
 }
@@ -307,7 +318,14 @@ const Column = memo(function Column({
   onOpen,
 }: ColumnProps) {
   const listRef = useRef<HTMLDivElement>(null);
-  const points = useMemo(() => issues.reduce((sum, i) => sum + (i.storyPoints ?? 0), 0), [issues]);
+  const { points, cost } = useMemo(
+    () =>
+      issues.reduce(
+        (sum, i) => ({ points: sum.points + (i.storyPoints ?? 0), cost: sum.cost + (i.costEstimate ?? 0) }),
+        { points: 0, cost: 0 },
+      ),
+    [issues],
+  );
 
   const indexAt = (clientY: number): number => {
     const cards = listRef.current?.querySelectorAll<HTMLElement>(":scope > [data-card]");
@@ -325,7 +343,7 @@ const Column = memo(function Column({
 
   return (
     <section
-      className={`flex h-full min-h-0 w-[288px] shrink-0 flex-col rounded-[10px] transition-colors duration-100 ${isTarget ? "bg-accent-soft/50" : ""}`}
+      className={`flex w-[288px] shrink-0 flex-col rounded-[10px] transition-colors duration-100 ${isTarget ? "bg-accent-soft/50" : ""}`}
       onDragOver={(e) => {
         if (!draggingKey) return;
         e.preventDefault();
@@ -340,14 +358,16 @@ const Column = memo(function Column({
         onDropAt(colIndex, indexAt(e.clientY));
       }}
     >
-      <header className="flex h-8 shrink-0 items-center gap-2 px-2">
+      <header className="sticky top-0 z-10 flex shrink-0 items-center gap-2 bg-bg/95 px-2 pt-3 pb-2 backdrop-blur">
         <StatusDot category={columnCategory(col)} />
         <span className="truncate text-[12.5px] font-medium">{col.name}</span>
         <span className="num text-[12px] text-faint">{issues.length}</span>
         <span className="flex-1" />
         {points > 0 && <span className="num text-[11px] text-faint" title="Story points">{formatPoints(points)} pts</span>}
+        {points > 0 && cost > 0 && <span className="text-[11px] text-faint">·</span>}
+        {cost > 0 && <span className="num text-[11px] text-ok/80" title="Cost estimate">{formatCost(cost)}</span>}
       </header>
-      <div ref={listRef} className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-1 pb-4">
+      <div ref={listRef} className="flex flex-1 flex-col gap-1.5 px-1 pb-4">
         {issues.map((issue, i) => (
           <CardSlot key={issue.key} showBar={dropIndex === i}>
             <Card
@@ -437,6 +457,7 @@ const Card = memo(function Card({ issue, colIndex, focused, dragging, onDragStar
           ))}
         </div>
         <PointsBadge points={issue.storyPoints} />
+        <CostBadge cost={issue.costEstimate} />
         <Avatar user={issue.assignee} size={18} />
       </div>
     </div>

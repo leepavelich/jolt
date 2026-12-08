@@ -91,6 +91,7 @@ func (c *Client) GetBoard(ctx context.Context, boardID int) (model.Board, error)
 	} else if len(fields.StoryPoints) > 0 {
 		b.EstimationField = fields.StoryPoints[0]
 	}
+	b.CostEstimateField = fields.CostEstimate
 	return b, nil
 }
 

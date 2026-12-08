@@ -56,12 +56,14 @@ type IssueUpdate struct {
 	AssigneeAccountID *string   `json:"assigneeAccountId,omitempty"`
 	StoryPointsSet    bool      `json:"storyPointsSet,omitempty"`
 	StoryPoints       *float64  `json:"storyPoints,omitempty"`
+	CostEstimateSet   bool      `json:"costEstimateSet,omitempty"`
+	CostEstimate      *float64  `json:"costEstimate,omitempty"`
 	Priority          *string   `json:"priority,omitempty"`
 	Labels            *[]string `json:"labels,omitempty"`
 }
 
 func (u IssueUpdate) Empty() bool {
-	return u.Summary == nil && u.DescriptionMD == nil && !u.AssigneeSet && !u.StoryPointsSet && u.Priority == nil && u.Labels == nil
+	return u.Summary == nil && u.DescriptionMD == nil && !u.AssigneeSet && !u.StoryPointsSet && !u.CostEstimateSet && u.Priority == nil && u.Labels == nil
 }
 
 type CreateIssueInput struct {
@@ -71,6 +73,7 @@ type CreateIssueInput struct {
 	Priority          string   `json:"priority"`
 	AssigneeAccountID string   `json:"assigneeAccountId"`
 	StoryPoints       *float64 `json:"storyPoints"`
+	CostEstimate      *float64 `json:"costEstimate"`
 	SprintID          *int     `json:"sprintId"`
 	Labels            []string `json:"labels"`
 }

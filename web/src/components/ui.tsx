@@ -186,3 +186,21 @@ export function PointsBadge({ points, className = "" }: { points: number | null;
 export function formatPoints(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(1);
 }
+
+export function formatCost(n: number): string {
+  const fraction = Number.isInteger(n) ? 0 : 2;
+  return `$${n.toLocaleString("en-US", { minimumFractionDigits: fraction, maximumFractionDigits: fraction })}`;
+}
+
+export function CostBadge({ cost, className = "" }: { cost: number | null; className?: string }) {
+  if (cost == null) return null;
+  const label = formatCost(cost);
+  return (
+    <span
+      title={`Cost estimate ${label}`}
+      className={`num inline-flex h-[18px] items-center justify-center rounded-[5px] border border-ok/30 bg-ok/10 px-1 font-mono text-[10.5px] font-medium tabular-nums text-ok ${className}`}
+    >
+      {label}
+    </span>
+  );
+}

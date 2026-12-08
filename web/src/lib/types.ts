@@ -57,6 +57,7 @@ export interface BoardColumn {
 
 export interface Board extends BoardSummary {
   estimationField: string;
+  costEstimateField?: string;
   columns: BoardColumn[];
 }
 
@@ -86,6 +87,7 @@ export interface Issue {
   reporter: User | null;
   sprintId: number | null;
   storyPoints: number | null;
+  costEstimate: number | null;
   labels: string[];
   epicKey: string;
   epicName: string;
@@ -164,6 +166,7 @@ export interface IssuePatch {
   descriptionMd?: string;
   assigneeAccountId?: string | null;
   storyPoints?: number | null;
+  costEstimate?: number | null;
   priority?: string;
   labels?: string[];
 }
@@ -175,6 +178,7 @@ export interface CreateIssueBody {
   priority: string;
   assigneeAccountId: string | null;
   storyPoints: number | null;
+  costEstimate?: number | null;
   sprintId: number | null;
   labels: string[];
 }

@@ -40,6 +40,10 @@ var mockEpics = map[string]string{
 	"INFRA-20": "Platform Reliability",
 }
 
+// mockCostByPoints gives demo issues a cost estimate in dollars that scales
+// with their story points.
+var mockCostByPoints = map[float64]float64{1: 25, 2: 45, 3: 70, 5: 120, 8: 190, 13: 310}
+
 const (
 	sprint24 = 241
 	sprint25 = 251
@@ -48,8 +52,9 @@ const (
 func (m *Mock) seed(now time.Time) {
 	m.users = append([]model.User{}, mockTeam...)
 	core := model.Board{
-		BoardSummary:    model.BoardSummary{ID: 1, Name: "Core Platform", Type: "scrum", ProjectKey: "CORE", ProjectName: "Core Platform"},
-		EstimationField: mockSPField,
+		BoardSummary:      model.BoardSummary{ID: 1, Name: "Core Platform", Type: "scrum", ProjectKey: "CORE", ProjectName: "Core Platform"},
+		EstimationField:   mockSPField,
+		CostEstimateField: mockCostField,
 		Columns: []model.Column{
 			{ID: "col-0", Name: "To Do", Statuses: []model.Status{stToDo}},
 			{ID: "col-1", Name: "In Progress", Statuses: []model.Status{stProgress}},
@@ -58,8 +63,9 @@ func (m *Mock) seed(now time.Time) {
 		},
 	}
 	infra := model.Board{
-		BoardSummary:    model.BoardSummary{ID: 2, Name: "Infra & Ops", Type: "kanban", ProjectKey: "INFRA", ProjectName: "Infrastructure & Operations"},
-		EstimationField: mockSPField,
+		BoardSummary:      model.BoardSummary{ID: 2, Name: "Infra & Ops", Type: "kanban", ProjectKey: "INFRA", ProjectName: "Infrastructure & Operations"},
+		EstimationField:   mockSPField,
+		CostEstimateField: mockCostField,
 		Columns: []model.Column{
 			{ID: "col-0", Name: "Triage", Statuses: []model.Status{stTriage}},
 			{ID: "col-1", Name: "In Progress", Statuses: []model.Status{stProgress}},
@@ -97,6 +103,9 @@ func (m *Mock) seed(now time.Time) {
 		}
 		if si.points > 0 {
 			iss.StoryPoints = model.FloatPtr(si.points)
+			if cost, ok := mockCostByPoints[si.points]; ok {
+				iss.CostEstimate = model.FloatPtr(cost)
+			}
 		}
 		if si.assignee != "" {
 			iss.Assignee = m.teamUser(si.assignee)

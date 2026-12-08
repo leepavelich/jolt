@@ -126,6 +126,7 @@ Query params: optional `?refresh=1` to trigger an immediate background sync.
     "projectKey": "ENG",
     "projectName": "Engineering",
     "estimationField": "customfield_10016",
+    "costEstimateField": "customfield_10050",
     "columns": [
       {
         "id": "col-0",
@@ -204,6 +205,7 @@ Query params: optional `?refresh=1` to trigger an immediate background sync.
       },
       "sprintId": 101,
       "storyPoints": 3,
+      "costEstimate": 70,
       "labels": ["frontend", "perf"],
       "epicKey": "ENG-100",
       "epicName": "Q4 Performance",
@@ -235,6 +237,7 @@ Query params: optional `?refresh=1` to trigger an immediate background sync.
 Notes:
 - `sprintId`: `null` (or `0` omitted -> use `null` in JSON) means the issue is in the **Backlog**.
 - `storyPoints`: `number | null`.
+- `costEstimate`: `number | null`, read from the site's number field named "Estimated Cost" or "Cost Estimate" (case-insensitive, discovered from `/rest/api/3/field`). `board.costEstimateField` is that field's ID, omitted when the site has none.
 - `assignee` / `reporter`: object or `null`.
 - `rankIndex`: integer reflecting board rank order (0, 1, 2, ...) so client sorting is deterministic and O(n log n) without parsing Jira lexorank strings; updated immediately on local rank mutations.
 
@@ -297,7 +300,7 @@ Body:
 - `sprintId: 102` moves the issues into Sprint 102 (`POST /rest/agile/1.0/sprint/102/issue`), batching up to 50 keys per Jira call.
 
 ### `PATCH /api/issues/{key}`
-Partial update of issue fields. Only present fields are updated (use explicit `null` to clear `assigneeAccountId` or `storyPoints`).
+Partial update of issue fields. Only present fields are updated (use explicit `null` to clear `assigneeAccountId`, `storyPoints` or `costEstimate`).
 Body:
 ```json
 {
@@ -306,6 +309,7 @@ Body:
   "descriptionMd": "## Notes\n\nUpdated description",
   "assigneeAccountId": "5b10ac8d82e05b22cc7d4ef5",
   "storyPoints": 5,
+  "costEstimate": 120,
   "priority": "High",
   "labels": ["frontend", "urgent"]
 }
@@ -322,6 +326,7 @@ Body:
   "priority": "Medium",
   "assigneeAccountId": "5b10ac8d82e05b22cc7d4ef5",
   "storyPoints": 2,
+  "costEstimate": 45,
   "sprintId": 101,
   "labels": ["backend"]
 }

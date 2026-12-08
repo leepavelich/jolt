@@ -6,7 +6,7 @@ import type { Comment, Issue, Transition } from "../lib/types";
 import { dateTime, relativeTime } from "../lib/time";
 import { Markdown } from "./Markdown";
 import { AssigneePopover, PriorityPopover, SprintPopover, StatusPopover } from "./pickers";
-import { Avatar, IssueTypeIcon, Kbd, PriorityIcon, StatusDot } from "./ui";
+import { Avatar, formatCost, IssueTypeIcon, Kbd, PriorityIcon, StatusDot } from "./ui";
 
 const transitionsCache = new Map<string, Transition[]>();
 const commentsCache = new Map<string, Comment[]>();
@@ -52,6 +52,7 @@ type Pop = "status" | "sprint" | "assignee" | "priority";
 function DrawerBody({ issue }: { issue: Issue }) {
   const pending = useIsPending(issue.key);
   const sprints = useStore((s) => (s.activeBoardId != null ? s.boardCache.get(s.activeBoardId)?.sprints : undefined));
+  const costField = useStore((s) => (s.activeBoardId != null ? s.boardCache.get(s.activeBoardId)?.board.costEstimateField : undefined));
   const [pop, setPop] = useState<{ kind: Pop; el: HTMLElement } | null>(null);
   const [transitions, setTransitions] = useState<Transition[] | null>(() => transitionsCache.get(`${issue.key}:${issue.statusId}`) ?? null);
   const [copied, setCopied] = useState(false);
@@ -147,6 +148,13 @@ function DrawerBody({ issue }: { issue: Issue }) {
 
           <Label>Story points</Label>
           <PointsField issue={issue} />
+
+          {(costField || issue.costEstimate != null) && (
+            <>
+              <Label>Cost estimate</Label>
+              <CostField issue={issue} />
+            </>
+          )}
 
           <Label>Priority</Label>
           <ValueButton onClick={open("priority")}>
@@ -293,6 +301,67 @@ function PointsField({ issue }: { issue: Issue }) {
       }}
       className="num h-[30px] w-full rounded-[6px] border border-transparent bg-transparent px-2 text-[12.5px] outline-none placeholder:text-faint hover:bg-hover focus:border-accent focus:bg-bg"
     />
+  );
+}
+
+function parseEstimate(text: string): number | null | undefined {
+  const t = text.replace(/[$,\s]/g, "");
+  if (t === "") return null;
+  const n = Number(t);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
+function CostField({ issue }: { issue: Issue }) {
+  const display = (n: number | null) => (n == null ? "" : formatCost(n).slice(1));
+  const [value, setValue] = useState(display(issue.costEstimate));
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    if (!focused) setValue(display(issue.costEstimate));
+  }, [issue.costEstimate, focused]);
+  const save = () => {
+    const next = parseEstimate(value);
+    if (next === undefined) {
+      setValue(display(issue.costEstimate));
+      return;
+    }
+    if (next !== issue.costEstimate) void store.updateIssue(issue.key, { costEstimate: next });
+    else setValue(display(next));
+  };
+  return (
+    <div className="relative">
+      <span className={`pointer-events-none absolute top-0 left-2 flex h-[30px] items-center font-mono text-[12.5px] ${issue.costEstimate == null && !focused ? "text-faint" : "text-ok"}`}>
+        $
+      </span>
+      <input
+        type="text"
+        inputMode="decimal"
+        aria-label="Cost estimate"
+        placeholder="None"
+        value={value}
+        onFocus={(e) => {
+          setFocused(true);
+          setValue(issue.costEstimate == null ? "" : String(issue.costEstimate));
+          const el = e.currentTarget;
+          requestAnimationFrame(() => el.select());
+        }}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={() => {
+          setFocused(false);
+          save();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          else if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            setValue(issue.costEstimate == null ? "" : String(issue.costEstimate));
+            const el = e.currentTarget;
+            requestAnimationFrame(() => el.blur());
+          }
+        }}
+        className="num h-[30px] w-full rounded-[6px] border border-transparent bg-transparent pr-2 pl-[22px] font-mono text-[12.5px] tabular-nums outline-none placeholder:font-sans placeholder:text-faint hover:bg-hover focus:border-accent focus:bg-bg"
+      />
+    </div>
   );
 }
 

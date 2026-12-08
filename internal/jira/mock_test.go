@@ -21,9 +21,15 @@ func TestMockSeedShape(t *testing.T) {
 	if len(sprints) != 2 || sprints[0].State != "active" || sprints[1].State != "future" {
 		t.Fatalf("sprints: %+v", sprints)
 	}
+	if core.CostEstimateField != mockCostField {
+		t.Fatalf("core cost field: %q", core.CostEstimateField)
+	}
 	issues, _ := m.ListBoardIssues(ctx, core, sprints)
-	inSprint, backlog := 0, 0
+	inSprint, backlog, costed := 0, 0, 0
 	for i, iss := range issues {
+		if iss.CostEstimate != nil {
+			costed++
+		}
 		if i > 0 && issues[i-1].Rank >= iss.Rank {
 			t.Fatal("issues not in rank order")
 		}
@@ -33,8 +39,8 @@ func TestMockSeedShape(t *testing.T) {
 			backlog++
 		}
 	}
-	if len(issues) < 20 || backlog < 5 || inSprint < 12 {
-		t.Fatalf("core issues=%d backlog=%d sprint=%d", len(issues), backlog, inSprint)
+	if len(issues) < 20 || backlog < 5 || inSprint < 12 || costed < 10 {
+		t.Fatalf("core issues=%d backlog=%d sprint=%d costed=%d", len(issues), backlog, inSprint, costed)
 	}
 	infra, _ := m.GetBoard(ctx, 2)
 	if ii, _ := m.ListBoardIssues(ctx, infra, nil); len(ii) < 8 {
@@ -110,16 +116,28 @@ func TestMockCreateUpdateComment(t *testing.T) {
 	m := NewMock(MockOptions{})
 	ctx := context.Background()
 	core, _ := m.GetBoard(ctx, 1)
-	iss, err := m.CreateIssue(ctx, core, CreateIssueInput{Summary: "New", IssueType: "Bug", SprintID: model.IntPtr(sprint24), StoryPoints: model.FloatPtr(2)})
-	if err != nil || iss.Key != "CORE-166" || *iss.SprintID != sprint24 || iss.StatusName != "To Do" {
+	iss, err := m.CreateIssue(ctx, core, CreateIssueInput{Summary: "New", IssueType: "Bug", SprintID: model.IntPtr(sprint24), StoryPoints: model.FloatPtr(2), CostEstimate: model.FloatPtr(45)})
+	if err != nil || iss.Key != "CORE-166" || *iss.SprintID != sprint24 || iss.StatusName != "To Do" || *iss.CostEstimate != 45 {
 		t.Fatalf("create: %+v %v", iss, err)
 	}
 	acc := "demo-sam"
 	if err := m.UpdateIssue(ctx, core, "CORE-166", IssueUpdate{AssigneeSet: true, AssigneeAccountID: &acc}); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := m.Issue("CORE-166"); got.Assignee.DisplayName != "Sam Taylor" {
-		t.Fatal("assignee")
+	if got, _ := m.Issue("CORE-166"); got.Assignee.DisplayName != "Sam Taylor" || *got.CostEstimate != 45 {
+		t.Fatalf("assignee update must keep cost: %+v", got)
+	}
+	if err := m.UpdateIssue(ctx, core, "CORE-166", IssueUpdate{CostEstimateSet: true, CostEstimate: model.FloatPtr(1250.5)}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := m.Issue("CORE-166"); *got.CostEstimate != 1250.5 {
+		t.Fatalf("cost update: %v", got.CostEstimate)
+	}
+	if err := m.UpdateIssue(ctx, core, "CORE-166", IssueUpdate{CostEstimateSet: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := m.Issue("CORE-166"); got.CostEstimate != nil {
+		t.Fatalf("cost clear: %v", *got.CostEstimate)
 	}
 	bad := "nobody"
 	if err := m.UpdateIssue(ctx, core, "CORE-166", IssueUpdate{AssigneeSet: true, AssigneeAccountID: &bad}); StatusCode(err) != 400 {

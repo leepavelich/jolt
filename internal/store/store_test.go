@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"path/filepath"
@@ -116,6 +117,7 @@ func TestIssueJSONNullability(t *testing.T) {
 	ctx := context.Background()
 	full := issue("A-1", "0|a", model.IntPtr(5))
 	full.StoryPoints = model.FloatPtr(3)
+	full.CostEstimate = model.FloatPtr(70.5)
 	full.Assignee = &model.User{AccountID: "u1", DisplayName: "U"}
 	full.Labels = []string{"x"}
 	bare := issue("A-2", "0|b", nil)
@@ -125,11 +127,11 @@ func TestIssueJSONNullability(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if *got[0].SprintID != 5 || *got[0].StoryPoints != 3 || got[0].Assignee.AccountID != "u1" || got[0].RankIndex != 0 {
+	if *got[0].SprintID != 5 || *got[0].StoryPoints != 3 || *got[0].CostEstimate != 70.5 || got[0].Assignee.AccountID != "u1" || got[0].RankIndex != 0 {
 		t.Fatalf("full issue: %+v", got[0])
 	}
 	b, _ := json.Marshal(got[1])
-	for _, want := range []string{`"sprintId":null`, `"storyPoints":null`, `"assignee":null`, `"reporter":null`, `"labels":[]`, `"rankIndex":1`, `"boardId":7`} {
+	for _, want := range []string{`"sprintId":null`, `"storyPoints":null`, `"costEstimate":null`, `"assignee":null`, `"reporter":null`, `"labels":[]`, `"rankIndex":1`, `"boardId":7`} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("bare issue JSON missing %s: %s", want, b)
 		}
@@ -318,7 +320,7 @@ func TestBoardsSprintsUsersTransitions(t *testing.T) {
 	if _, _, err := s.GetBoard(ctx, site, 7); !errors.Is(err, ErrNotFound) {
 		t.Fatal("listed board without config must be ErrNotFound")
 	}
-	board := model.Board{BoardSummary: model.BoardSummary{ID: 7, Name: "Seven", Type: "scrum"}, EstimationField: "cf_1", FilterID: 99,
+	board := model.Board{BoardSummary: model.BoardSummary{ID: 7, Name: "Seven", Type: "scrum"}, EstimationField: "cf_1", CostEstimateField: "cf_cost", FilterID: 99,
 		Columns: []model.Column{{ID: "col-0", Name: "To Do", Statuses: []model.Status{{ID: "1", Name: "To Do", Category: "new"}}}}}
 	s.InTx(ctx, func(q *Q) error {
 		if err := q.SaveBoardConfig(ctx, site, board, BoardMeta{IssueTypes: []string{"Bug"}, Priorities: []string{"High"}}); err != nil {
@@ -330,7 +332,7 @@ func TestBoardsSprintsUsersTransitions(t *testing.T) {
 		return q.ReplaceUsers(ctx, site, 7, []model.User{{AccountID: "u1", DisplayName: "One"}})
 	})
 	got, meta, err := s.GetBoard(ctx, site, 7)
-	if err != nil || got.FilterID != 99 || got.EstimationField != "cf_1" || len(got.Columns) != 1 || meta.IssueTypes[0] != "Bug" {
+	if err != nil || got.FilterID != 99 || got.EstimationField != "cf_1" || got.CostEstimateField != "cf_cost" || len(got.Columns) != 1 || meta.IssueTypes[0] != "Bug" {
 		t.Fatalf("board config: %+v %+v %v", got, meta, err)
 	}
 	sprints, _ := s.ListSprints(ctx, site, 7)
@@ -389,5 +391,54 @@ func TestReorder(t *testing.T) {
 	got, err := Reorder([]string{"A", "B", "C"}, []string{"C"}, "A", "")
 	if err != nil || !reflect.DeepEqual(got, []string{"C", "A", "B"}) {
 		t.Fatalf("%v %v", got, err)
+	}
+}
+
+func TestOpenAddsCostColumnsToExistingDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	old, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := strings.NewReplacer("\tcost_estimate_field TEXT NOT NULL DEFAULT '',\n", "", "\tcost_estimate REAL,\n", "").Replace(schema)
+	if legacy == schema {
+		t.Fatal("legacy schema still has cost columns")
+	}
+	data, _ := json.Marshal(issue("A-1", "0|a", nil))
+	for _, stmt := range []string{
+		legacy,
+		`INSERT INTO boards (site_id, id, name, estimation_field, columns_json) VALUES ('site-1', 7, 'Seven', 'cf_1', '[]')`,
+		`INSERT INTO issues (site_id, board_id, key, id, data) VALUES ('site-1', 7, 'A-1', 'id-A-1', '` + string(data) + `')`,
+	} {
+		if _, err := old.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old.Close()
+
+	for range 2 {
+		s, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx := context.Background()
+		b, _, err := s.GetBoard(ctx, site, 7)
+		if err != nil || b.EstimationField != "cf_1" || b.CostEstimateField != "" {
+			t.Fatalf("migrated board: %+v %v", b, err)
+		}
+		iss, err := s.GetIssue(ctx, site, 7, "A-1")
+		if err != nil || iss.Summary != "Summary A-1" || iss.CostEstimate != nil {
+			t.Fatalf("migrated issue: %+v %v", iss, err)
+		}
+		iss.CostEstimate = model.FloatPtr(25)
+		if err := s.InTx(ctx, func(q *Q) error { return q.SaveIssue(ctx, site, iss) }); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := s.GetIssue(ctx, site, 7, "A-1"); got.CostEstimate == nil || *got.CostEstimate != 25 {
+			t.Fatalf("cost after migration: %+v", got.CostEstimate)
+		}
+		iss.CostEstimate = nil
+		s.InTx(ctx, func(q *Q) error { return q.SaveIssue(ctx, site, iss) })
+		s.Close()
 	}
 }

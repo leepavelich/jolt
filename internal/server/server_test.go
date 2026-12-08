@@ -306,6 +306,70 @@ func TestDemoFlowEndToEnd(t *testing.T) {
 	}
 }
 
+func TestPatchCostEstimate(t *testing.T) {
+	e := newEnv(t, true, nil)
+	e.login()
+	var state struct {
+		Board  map[string]any   `json:"board"`
+		Issues []map[string]any `json:"issues"`
+	}
+	if code := e.do("GET", "/api/boards/1/state", nil, &state); code != 200 || state.Board["costEstimateField"] != "customfield_cost" {
+		t.Fatalf("state board: %d %+v", code, state.Board)
+	}
+	for _, iss := range state.Issues {
+		if iss["key"] == "CORE-142" && iss["costEstimate"] != float64(120) {
+			t.Fatalf("seeded cost: %+v", iss["costEstimate"])
+		}
+	}
+	events, stop := e.events("1")
+	defer stop()
+	var status map[string]any
+	waitFor(t, events, "sync.status", &status)
+
+	var patched struct {
+		MutationID string         `json:"mutationId"`
+		Issue      map[string]any `json:"issue"`
+	}
+	var committed map[string]any
+	code := e.do("PATCH", "/api/issues/CORE-142", map[string]any{"boardId": 1, "costEstimate": 1250.5}, &patched)
+	if code != 200 || patched.Issue["costEstimate"] != 1250.5 || patched.Issue["storyPoints"] != float64(5) {
+		t.Fatalf("set cost: %d %+v", code, patched)
+	}
+	waitFor(t, events, "mutation.committed", &committed)
+	if remote, _ := e.mock.Issue("CORE-142"); remote.CostEstimate == nil || *remote.CostEstimate != 1250.5 {
+		t.Fatalf("cost not written to Jira: %+v", remote.CostEstimate)
+	}
+
+	code = e.do("PATCH", "/api/issues/CORE-142", map[string]any{"boardId": 1, "costEstimate": nil}, &patched)
+	if code != 200 || patched.Issue["costEstimate"] != nil {
+		t.Fatalf("clear cost: %d %+v", code, patched)
+	}
+	waitFor(t, events, "mutation.committed", &committed)
+	if remote, _ := e.mock.Issue("CORE-142"); remote.CostEstimate != nil {
+		t.Fatalf("explicit null must clear cost in Jira: %v", *remote.CostEstimate)
+	}
+
+	if code := e.do("PATCH", "/api/issues/CORE-142", map[string]any{"boardId": 1, "costEstimate": -5}, nil); code != 400 {
+		t.Fatalf("negative cost: %d", code)
+	}
+	if code := e.do("PATCH", "/api/issues/CORE-142", map[string]any{"boardId": 1, "costEstimate": "lots"}, nil); code != 400 {
+		t.Fatalf("non-numeric cost: %d", code)
+	}
+
+	e.mock.FailNext("update", &jira.APIError{Status: 400, Messages: []string{"Field cannot be set"}})
+	code = e.do("PATCH", "/api/issues/CORE-143", map[string]any{"boardId": 1, "costEstimate": 999}, &patched)
+	if code != 200 || patched.Issue["costEstimate"] != 999.0 {
+		t.Fatalf("optimistic cost: %d %+v", code, patched)
+	}
+	var failed struct {
+		RollbackIssues []map[string]any `json:"rollbackIssues"`
+	}
+	waitFor(t, events, "mutation.failed", &failed)
+	if len(failed.RollbackIssues) != 1 || failed.RollbackIssues[0]["costEstimate"] != float64(70) {
+		t.Fatalf("rollback must restore cost: %+v", failed.RollbackIssues)
+	}
+}
+
 func TestErrorMapping(t *testing.T) {
 	e := newEnv(t, true, nil)
 	e.login()

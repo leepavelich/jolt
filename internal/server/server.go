@@ -631,6 +631,15 @@ func parsePatch(r *http.Request) (int, jira.IssueUpdate, error) {
 				}
 				upd.StoryPoints = &f
 			}
+		case "costEstimate":
+			upd.CostEstimateSet = true
+			if !isNull(v) {
+				var f float64
+				if err := json.Unmarshal(v, &f); err != nil {
+					return 0, upd, bad(k, err)
+				}
+				upd.CostEstimate = &f
+			}
 		case "priority":
 			var s string
 			if err := json.Unmarshal(v, &s); err != nil {

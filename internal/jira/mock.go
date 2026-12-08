@@ -17,8 +17,10 @@ const (
 	MockSiteID  = "demo-site"
 	mockSiteURL = "https://jolt-demo.atlassian.net"
 	mockSPField = "customfield_10016"
-	rankGap     = int64(1 << 20)
-	rankBase    = int64(1 << 32)
+	// mockCostField is the demo boards' cost estimate field.
+	mockCostField = "customfield_cost"
+	rankGap       = int64(1 << 20)
+	rankBase      = int64(1 << 32)
 )
 
 // MockSite describes the demo Jira site.
@@ -546,6 +548,9 @@ func (m *Mock) UpdateIssue(ctx context.Context, board model.Board, key string, u
 	if upd.StoryPointsSet {
 		next.StoryPoints = upd.StoryPoints
 	}
+	if upd.CostEstimateSet {
+		next.CostEstimate = upd.CostEstimate
+	}
 	if upd.Priority != nil {
 		next.Priority = *upd.Priority
 	}
@@ -573,7 +578,7 @@ func (m *Mock) CreateIssue(ctx context.Context, board model.Board, in CreateIssu
 	iss := &model.Issue{
 		Summary: in.Summary, DescriptionMD: in.DescriptionMD, IssueType: in.IssueType, Priority: in.Priority,
 		StatusID: first.ID, StatusName: first.Name, StatusCategory: first.Category,
-		StoryPoints: in.StoryPoints, SprintID: in.SprintID, Labels: append([]string{}, in.Labels...),
+		StoryPoints: in.StoryPoints, CostEstimate: in.CostEstimate, SprintID: in.SprintID, Labels: append([]string{}, in.Labels...),
 	}
 	if iss.IssueType == "" {
 		iss.IssueType = "Task"

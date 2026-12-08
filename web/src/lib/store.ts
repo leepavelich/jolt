@@ -105,6 +105,7 @@ export function normalizeIssue(raw: Issue): Issue {
     labels: Array.isArray(raw.labels) ? raw.labels : [],
     sprintId: raw.sprintId ? raw.sprintId : null,
     storyPoints: typeof raw.storyPoints === "number" ? raw.storyPoints : null,
+    costEstimate: typeof raw.costEstimate === "number" ? raw.costEstimate : null,
     assignee: raw.assignee ?? null,
     reporter: raw.reporter ?? null,
     epicKey: raw.epicKey ?? "",
@@ -742,7 +743,7 @@ export class Store {
     const fields = Object.keys(patch);
     const label =
       fields.length === 1
-        ? `update ${{ assigneeAccountId: "assignee", storyPoints: "story points", descriptionMd: "description" }[fields[0]] ?? fields[0]} on ${key}`
+        ? `update ${{ assigneeAccountId: "assignee", storyPoints: "story points", costEstimate: "cost estimate", descriptionMd: "description" }[fields[0]] ?? fields[0]} on ${key}`
         : `update ${key}`;
     return this.mutate({
       boardId,
@@ -755,6 +756,7 @@ export class Store {
         if (patch.summary !== undefined) next.summary = patch.summary;
         if (patch.descriptionMd !== undefined) next.descriptionMd = patch.descriptionMd;
         if (patch.storyPoints !== undefined) next.storyPoints = patch.storyPoints;
+        if (patch.costEstimate !== undefined) next.costEstimate = patch.costEstimate;
         if (patch.priority !== undefined) next.priority = patch.priority;
         if (patch.labels !== undefined) next.labels = patch.labels;
         if (patch.assigneeAccountId !== undefined) next.assignee = this.findUser(patch.assigneeAccountId);
@@ -800,6 +802,7 @@ export class Store {
       reporter: this.state.me?.user ?? null,
       sprintId: body.sprintId,
       storyPoints: body.storyPoints,
+      costEstimate: body.costEstimate ?? null,
       labels: body.labels,
       epicKey: "",
       epicName: "",

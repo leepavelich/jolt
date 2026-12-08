@@ -51,9 +51,10 @@ type BoardSummary struct {
 // used for JQL delta queries (`filter = N`).
 type Board struct {
 	BoardSummary
-	EstimationField string   `json:"estimationField"`
-	Columns         []Column `json:"columns"`
-	FilterID        int      `json:"-"`
+	EstimationField   string   `json:"estimationField"`
+	CostEstimateField string   `json:"costEstimateField,omitempty"`
+	Columns           []Column `json:"columns"`
+	FilterID          int      `json:"-"`
 }
 
 func (b Board) MarshalJSON() ([]byte, error) {
@@ -63,9 +64,10 @@ func (b Board) MarshalJSON() ([]byte, error) {
 	}
 	return json.Marshal(struct {
 		BoardSummary
-		EstimationField string   `json:"estimationField"`
-		Columns         []Column `json:"columns"`
-	}{b.BoardSummary, b.EstimationField, cols})
+		EstimationField   string   `json:"estimationField"`
+		CostEstimateField string   `json:"costEstimateField,omitempty"`
+		Columns           []Column `json:"columns"`
+	}{b.BoardSummary, b.EstimationField, b.CostEstimateField, cols})
 }
 
 // StatusByID finds a status in the board's columns.
@@ -142,6 +144,7 @@ type Issue struct {
 	Reporter       *User    `json:"reporter"`
 	SprintID       *int     `json:"sprintId"`
 	StoryPoints    *float64 `json:"storyPoints"`
+	CostEstimate   *float64 `json:"costEstimate"`
 	Labels         []string `json:"labels"`
 	EpicKey        string   `json:"epicKey"`
 	EpicName       string   `json:"epicName"`
@@ -179,6 +182,10 @@ func (i Issue) Clone() Issue {
 	if i.StoryPoints != nil {
 		v := *i.StoryPoints
 		c.StoryPoints = &v
+	}
+	if i.CostEstimate != nil {
+		v := *i.CostEstimate
+		c.CostEstimate = &v
 	}
 	c.Labels = append([]string{}, i.Labels...)
 	return c

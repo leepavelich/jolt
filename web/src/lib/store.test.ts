@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { type Api, ApiError } from "./api";
-import { Store } from "./store";
+import { normalizeIssue, Store } from "./store";
 import { sortedIssues } from "./ranking";
 import type { BoardStateResponse, Issue, MutationResponse } from "./types";
 
@@ -21,6 +21,7 @@ function issue(key: string, rankIndex: number, extra: Partial<Issue> = {}): Issu
     reporter: null,
     sprintId: 101,
     storyPoints: 3,
+    costEstimate: 70,
     labels: [],
     epicKey: "",
     epicName: "",
@@ -276,12 +277,44 @@ describe("optimistic mutations", () => {
     expect(get("ENG-2").summary).toBe("Summary ENG-2");
   });
 
+  test("cost estimate patch applies instantly and is sent to the server", () => {
+    const { store, calls, get } = setup();
+    void store.updateIssue("ENG-1", { costEstimate: 1250.5 });
+    expect(get("ENG-1").costEstimate).toBe(1250.5);
+    expect(get("ENG-1").storyPoints).toBe(3);
+    expect(store.isPending("ENG-1")).toBe(true);
+    expect(calls[0].name).toBe("patchIssue");
+    expect(calls[0].args).toEqual(["ENG-1", { boardId: 42, costEstimate: 1250.5 }]);
+    void store.updateIssue("ENG-1", { costEstimate: null });
+    expect(get("ENG-1").costEstimate).toBeNull();
+    expect(calls[1].args[1]).toEqual({ boardId: 42, costEstimate: null });
+  });
+
+  test("cost estimate rolls back when the write fails", async () => {
+    const { store, calls, get, tick } = setup();
+    const p = store.updateIssue("ENG-2", { costEstimate: 999 });
+    expect(get("ENG-2").costEstimate).toBe(999);
+    calls[0].d.reject(new Error("boom"));
+    expect(await p).toBe(false);
+    await tick();
+    expect(get("ENG-2").costEstimate).toBe(70);
+  });
+
   test("assignee patch resolves the user object locally", () => {
     const { store, get } = setup();
     void store.updateIssue("ENG-1", { assigneeAccountId: "u1" });
     expect(get("ENG-1").assignee?.displayName).toBe("Ada");
     void store.updateIssue("ENG-1", { assigneeAccountId: null });
     expect(get("ENG-1").assignee).toBeNull();
+  });
+});
+
+describe("normalizeIssue", () => {
+  test("defaults a missing cost estimate to null and keeps a present one", () => {
+    const { costEstimate: _, ...legacy } = issue("ENG-9", 0);
+    expect(normalizeIssue(legacy as Issue).costEstimate).toBeNull();
+    expect(normalizeIssue(issue("ENG-9", 0, { costEstimate: 0 })).costEstimate).toBe(0);
+    expect(normalizeIssue(issue("ENG-9", 0, { costEstimate: 45 })).costEstimate).toBe(45);
   });
 });
 

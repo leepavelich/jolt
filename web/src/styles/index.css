@@ -119,9 +119,25 @@
   input[type="number"] {
     -moz-appearance: textfield;
   }
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: var(--line-strong) transparent;
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--line-strong) transparent;
+    }
+  }
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: var(--line-strong);
+    border-radius: 999px;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: var(--muted);
   }
 }
 
@@ -224,16 +240,17 @@
     box-shadow: 0 0 0 1px var(--accent-soft), 0 0 8px var(--accent);
     pointer-events: none;
   }
-  .board-scroll {
-    scrollbar-width: auto;
-    scrollbar-color: auto;
-  }
   .board-scroll::-webkit-scrollbar {
+    width: 10px;
     height: 10px;
   }
   .board-scroll::-webkit-scrollbar-track {
     background: var(--surface);
     border-top: 1px solid var(--line);
+    border-left: 1px solid var(--line);
+  }
+  .board-scroll::-webkit-scrollbar-corner {
+    background: var(--surface);
   }
   .board-scroll::-webkit-scrollbar-thumb {
     background: var(--line-strong);
