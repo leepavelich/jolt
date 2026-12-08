@@ -41,6 +41,9 @@ export function BoardView() {
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
   const [drop, setDrop] = useState<DropTarget | null>(null);
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
+  const [panning, setPanning] = useState(false);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const pan = useRef<{ startX: number; startScrollLeft: number; pointerId: number } | null>(null);
   const drag = useRef<DragInfo | null>(null);
   const columnsRef = useRef(columns);
   columnsRef.current = columns;
@@ -92,12 +95,65 @@ export function BoardView() {
     store.toggleDrawer(key);
   }, []);
 
+  const onBoardPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || e.pointerType === "touch") return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-card], button, input, textarea, select, a')) return;
+    const el = boardRef.current;
+    if (!el) return;
+    // Let native horizontal scrollbar drags pass through untouched.
+    const rect = el.getBoundingClientRect();
+    if (e.clientY >= rect.bottom - 14) return;
+    pan.current = { startX: e.clientX, startScrollLeft: el.scrollLeft, pointerId: e.pointerId };
+    el.setPointerCapture(e.pointerId);
+    setPanning(true);
+  }, []);
+
+  const onBoardPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const p = pan.current;
+    const el = boardRef.current;
+    if (!p || !el) return;
+    el.scrollLeft = p.startScrollLeft - (e.clientX - p.startX);
+  }, []);
+
+  const endPan = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const p = pan.current;
+    if (!p) return;
+    pan.current = null;
+    setPanning(false);
+    const el = boardRef.current;
+    if (el?.hasPointerCapture(p.pointerId)) el.releasePointerCapture(e.pointerId);
+  }, []);
+
+  const onBoardDragOver = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      if (!draggingKey) return;
+      const el = boardRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const edge = 72;
+      if (e.clientX < rect.left + edge) el.scrollLeft -= 18;
+      else if (e.clientX > rect.right - edge) el.scrollLeft += 18;
+    },
+    [draggingKey],
+  );
+
   useBoardKeys(columns, focusedKey, setFocusedKey, data.board.columns);
 
   const noSprint = isScrum && sprintId == null;
 
   return (
-    <div className="flex min-h-0 flex-1 gap-2.5 overflow-x-auto overflow-y-hidden px-3 pt-3">
+    <div
+      ref={boardRef}
+      onPointerDown={onBoardPointerDown}
+      onPointerMove={onBoardPointerMove}
+      onPointerUp={endPan}
+      onPointerCancel={endPan}
+      onDragOver={onBoardDragOver}
+      className={`board-scroll flex min-h-0 flex-1 gap-2.5 overflow-x-scroll overflow-y-hidden px-3 pt-3 ${
+        panning ? "cursor-grabbing select-none" : "cursor-grab"
+      }`}
+    >
       {noSprint ? (
         <div className="flex flex-1 flex-col items-center justify-center text-center text-muted">
           <div className="mb-1 text-[14px] font-semibold text-fg">No active sprint</div>
@@ -354,7 +410,7 @@ const Card = memo(function Card({ issue, colIndex, focused, dragging, onDragStar
       }}
       onDragEnd={onDragEnd}
       onClick={() => onOpen(issue.key)}
-      className={`card-cv group relative shrink-0 rounded-[8px] border bg-surface px-2.5 pt-2 pb-2 transition-[background-color,border-color,opacity] duration-100 hover:border-line-strong hover:bg-raised ${
+      className={`card-cv group relative shrink-0 cursor-pointer rounded-[8px] border bg-surface px-2.5 pt-2 pb-2 transition-[background-color,border-color,opacity] duration-100 hover:border-line-strong hover:bg-raised ${
         focused ? "border-accent/80 ring-1 ring-accent/60" : "border-line"
       } ${dragging ? "opacity-35" : ""} ${temp ? "opacity-70" : ""}`}
     >

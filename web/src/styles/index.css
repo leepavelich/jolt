@@ -224,6 +224,25 @@
     box-shadow: 0 0 0 1px var(--accent-soft), 0 0 8px var(--accent);
     pointer-events: none;
   }
+  .board-scroll {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  .board-scroll::-webkit-scrollbar {
+    height: 10px;
+  }
+  .board-scroll::-webkit-scrollbar-track {
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+  }
+  .board-scroll::-webkit-scrollbar-thumb {
+    background: var(--line-strong);
+    border-radius: 999px;
+    border: 2px solid var(--surface);
+  }
+  .board-scroll::-webkit-scrollbar-thumb:hover {
+    background: var(--muted);
+  }
   .row-cv {
     contain: layout style;
   }
