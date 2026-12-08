@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { Api } from "./api";
+import { type Api, ApiError } from "./api";
 import { Store } from "./store";
 import { sortedIssues } from "./ranking";
 import type { BoardStateResponse, Issue, MutationResponse } from "./types";
@@ -282,5 +282,52 @@ describe("optimistic mutations", () => {
     expect(get("ENG-1").assignee?.displayName).toBe("Ada");
     void store.updateIssue("ENG-1", { assigneeAccountId: null });
     expect(get("ENG-1").assignee).toBeNull();
+  });
+});
+
+describe("auth config", () => {
+  const baseMe = {
+    authenticated: false,
+    oauthConfigured: false,
+    demoMode: false,
+    callbackUrl: "http://localhost:8080/auth/callback",
+    requiredScopes: [],
+    user: null,
+    sites: [],
+    activeSiteId: "",
+  };
+
+  test("init falls back to a derived authMode when the server omits it", async () => {
+    const api = { me: async () => ({ ...baseMe, oauthConfigured: true }) } as unknown as Api;
+    const store = new Store(api);
+    await store.init();
+    expect(store.getState().me).toMatchObject({ authMode: "direct", authBrokerUrl: "", canConfigureAuth: false });
+  });
+
+  test("saveAuthConfig posts the payload, swaps me in place and toasts", async () => {
+    const sent: unknown[] = [];
+    const api = {
+      saveAuthConfig: async (payload: unknown) => {
+        sent.push(payload);
+        return { ...baseMe, oauthConfigured: true, authMode: "broker", authBrokerUrl: "https://b.example", canConfigureAuth: true };
+      },
+    } as unknown as Api;
+    const store = new Store(api);
+    expect(await store.saveAuthConfig({ mode: "broker", brokerUrl: "https://b.example" })).toBe(true);
+    expect(sent).toEqual([{ mode: "broker", brokerUrl: "https://b.example" }]);
+    expect(store.getState().me).toMatchObject({ oauthConfigured: true, authMode: "broker" });
+    expect(store.getState().toasts.at(-1)?.kind).toBe("success");
+  });
+
+  test("saveAuthConfig keeps me and surfaces the server error", async () => {
+    const api = {
+      saveAuthConfig: async () => {
+        throw new ApiError("broker unreachable", 400);
+      },
+    } as unknown as Api;
+    const store = new Store(api);
+    expect(await store.saveAuthConfig({ mode: "direct", clientId: "a", clientSecret: "b" })).toBe(false);
+    expect(store.getState().me).toBeNull();
+    expect(store.getState().toasts.at(-1)).toMatchObject({ kind: "error", detail: "broker unreachable" });
   });
 });

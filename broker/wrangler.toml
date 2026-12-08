@@ -1,0 +1,13 @@
+name = "jolt-auth-broker"
+main = "src/index.ts"
+compatibility_date = "2025-06-01"
+
+# The broker is stateless: no KV, D1 or Durable Objects. It needs three secrets,
+# set once with:
+#
+#   bunx wrangler secret put ATLASSIAN_CLIENT_ID
+#   bunx wrangler secret put ATLASSIAN_CLIENT_SECRET
+#   bunx wrangler secret put BROKER_SIGNING_SECRET   # e.g. `openssl rand -base64 48`
+#
+# Register https://<your-worker-host>/callback as the callback URL of the
+# Atlassian OAuth 2.0 (3LO) app.

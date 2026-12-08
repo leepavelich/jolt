@@ -56,9 +56,13 @@ func run() error {
 		log.Info("pruned idle sessions", "count", n)
 	}
 
-	var oauth *auth.OAuth
-	if cfg.OAuthConfigured() {
-		oauth = auth.NewOAuth(cfg.ClientID, cfg.ClientSecret, cfg.CallbackURL())
+	oauth, err := auth.Resolve(context.Background(), cfg, st)
+	if err != nil {
+		return fmt.Errorf("loading sign-in settings: %w", err)
+	}
+	authMode := config.AuthModeNone
+	if oauth != nil {
+		authMode = oauth.Mode()
 	}
 	hub := jsync.NewHub()
 	engine := jsync.NewEngine(st, hub, cfg.SyncInterval, log)
@@ -88,9 +92,12 @@ func run() error {
 		return err
 	}
 	log.Info("jolt listening", "addr", "http://"+ln.Addr().String(), "baseURL", cfg.BaseURL, "db", cfg.DBPath,
-		"oauth", cfg.OAuthConfigured(), "demo", cfg.Demo, "syncInterval", cfg.SyncInterval)
-	if !cfg.OAuthConfigured() && !cfg.Demo {
-		log.Warn("no ATLASSIAN_CLIENT_ID/SECRET and demo mode off: only the setup screen will work (try --demo)")
+		"auth", authMode, "demo", cfg.Demo, "syncInterval", cfg.SyncInterval)
+	if oauth == nil && !cfg.Demo {
+		log.Warn("no sign-in method configured and demo mode off: choose one on the setup screen, set JOLT_AUTH_BROKER_URL or ATLASSIAN_CLIENT_ID/SECRET, or try --demo")
+	}
+	if authMode == config.AuthModeBroker && !cfg.LoopbackCallback() {
+		log.Warn("auth brokers only redirect to http://localhost or http://127.0.0.1 callbacks; sign-in will fail", "callback", cfg.CallbackURL())
 	}
 
 	errCh := make(chan error, 1)

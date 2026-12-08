@@ -34,16 +34,34 @@ func SessionKey(cookie string) string {
 // Manager owns sessions and their token sources.
 type Manager struct {
 	Store *store.Store
-	OAuth *OAuth
 	// Skew refreshes tokens this long before they expire.
 	Skew time.Duration
+
+	oauthMu sync.RWMutex
+	oauth   *OAuth
 
 	mu      sync.Mutex
 	sources map[string]*SessionTokens
 }
 
 func NewManager(st *store.Store, oauth *OAuth) *Manager {
-	return &Manager{Store: st, OAuth: oauth, Skew: time.Minute, sources: map[string]*SessionTokens{}}
+	return &Manager{Store: st, oauth: oauth, Skew: time.Minute, sources: map[string]*SessionTokens{}}
+}
+
+// CurrentOAuth is the active sign-in client, or nil when none is configured.
+// Callers must not modify it; SetOAuth swaps in a new one.
+func (m *Manager) CurrentOAuth() *OAuth {
+	m.oauthMu.RLock()
+	defer m.oauthMu.RUnlock()
+	return m.oauth
+}
+
+// SetOAuth replaces the sign-in client; new logins and token refreshes use
+// it immediately.
+func (m *Manager) SetOAuth(o *OAuth) {
+	m.oauthMu.Lock()
+	defer m.oauthMu.Unlock()
+	m.oauth = o
 }
 
 // CreateSession persists a session and returns the cookie token for it.
@@ -133,14 +151,15 @@ func (t *SessionTokens) Refresh(ctx context.Context, rejected string) (string, e
 }
 
 func (t *SessionTokens) refreshLocked(ctx context.Context, sess store.Session) (string, error) {
-	if t.m.OAuth == nil {
+	oauth := t.m.CurrentOAuth()
+	if oauth == nil {
 		return "", jira.ErrReauth
 	}
 	// Once Atlassian accepts the refresh token it is spent, so neither the
 	// exchange nor the save may be abandoned when the caller's request ends.
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
-	tok, err := t.m.OAuth.Refresh(rctx, sess.RefreshToken)
+	tok, err := oauth.Refresh(rctx, sess.RefreshToken)
 	if err != nil {
 		return "", err
 	}

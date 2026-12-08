@@ -446,7 +446,7 @@ func fakeAtlassian(t *testing.T) *httptest.Server {
 func TestOAuthLoginAndCallback(t *testing.T) {
 	e := newEnv(t, false, nil)
 	atl := fakeAtlassian(t)
-	e.s.Auth.OAuth.Endpoints = auth.Endpoints{Authorize: "https://auth.atlassian.com/authorize", Token: atl.URL + "/oauth/token",
+	e.s.Auth.CurrentOAuth().Endpoints = auth.Endpoints{Authorize: "https://auth.atlassian.com/authorize", Token: atl.URL + "/oauth/token",
 		Resources: atl.URL + "/oauth/token/accessible-resources", JiraAPI: atl.URL + "/ex/jira", Me: atl.URL + "/me"}
 	e.s.NewClient = func(site model.Site, tokens jira.TokenSource) jira.Provider {
 		c := jira.NewClient(site.ID, site.URL, tokens)

@@ -128,6 +128,11 @@ CREATE TABLE IF NOT EXISTS outbox (
 	updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS outbox_status ON outbox (status, created_at);
+CREATE TABLE IF NOT EXISTS settings (
+	key TEXT PRIMARY KEY,
+	value TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
 `
 
 // Open opens (creating if needed) the SQLite database at path.

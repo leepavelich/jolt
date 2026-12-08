@@ -1,9 +1,12 @@
-// Package auth implements Atlassian OAuth 2.0 (3LO) and Jolt sessions.
+// Package auth implements Atlassian OAuth 2.0 (3LO), directly or through a
+// jolt auth broker, and Jolt sessions.
 package auth
 
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,8 +16,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/leepavelich/jolt/internal/config"
 	"github.com/leepavelich/jolt/internal/jira"
 	"github.com/leepavelich/jolt/internal/model"
+	"github.com/leepavelich/jolt/internal/store"
 )
 
 // Scopes requested from Atlassian, in the order shown on the setup screen.
@@ -49,23 +54,112 @@ var AtlassianEndpoints = Endpoints{
 	Me:        "https://api.atlassian.com/me",
 }
 
+// OAuth signs users in with Atlassian. With BrokerURL set it talks to a jolt
+// auth broker (broker/) that holds the client secret, and proves possession
+// of the login with PKCE; otherwise it is a confidential Atlassian client.
 type OAuth struct {
 	ClientID     string
 	ClientSecret string
+	BrokerURL    string
 	RedirectURL  string
 	Endpoints    Endpoints
 	HTTP         *http.Client
 }
 
+// NewOAuth is a direct Atlassian client using this install's credentials.
 func NewOAuth(clientID, clientSecret, redirectURL string) *OAuth {
 	return &OAuth{ClientID: clientID, ClientSecret: clientSecret, RedirectURL: redirectURL,
 		Endpoints: AtlassianEndpoints, HTTP: &http.Client{Timeout: 20 * time.Second}}
+}
+
+// NewBrokerOAuth signs in through the auth broker at brokerURL.
+func NewBrokerOAuth(brokerURL, redirectURL string) *OAuth {
+	brokerURL = strings.TrimRight(brokerURL, "/")
+	ep := AtlassianEndpoints
+	ep.Authorize = brokerURL + "/login"
+	ep.Token = brokerURL + "/token"
+	return &OAuth{BrokerURL: brokerURL, RedirectURL: redirectURL, Endpoints: ep, HTTP: &http.Client{Timeout: 20 * time.Second}}
+}
+
+// FromConfig builds the client the environment and flags describe, or nil.
+func FromConfig(cfg config.Config) *OAuth {
+	switch cfg.AuthMode() {
+	case config.AuthModeBroker:
+		return NewBrokerOAuth(cfg.AuthBrokerURL, cfg.CallbackURL())
+	case config.AuthModeDirect:
+		return NewOAuth(cfg.ClientID, cfg.ClientSecret, cfg.CallbackURL())
+	}
+	return nil
+}
+
+// FromSettings builds the client for settings saved in the app, or nil.
+func FromSettings(a store.AuthSettings, redirectURL string) *OAuth {
+	switch a.Mode {
+	case config.AuthModeBroker:
+		if a.BrokerURL != "" {
+			return NewBrokerOAuth(a.BrokerURL, redirectURL)
+		}
+	case config.AuthModeDirect:
+		if a.ClientID != "" && a.ClientSecret != "" {
+			return NewOAuth(a.ClientID, a.ClientSecret, redirectURL)
+		}
+	}
+	return nil
+}
+
+// Resolve picks the startup client: settings saved in the app, unless the
+// environment or flags chose a sign-in method explicitly.
+func Resolve(ctx context.Context, cfg config.Config, st *store.Store) (*OAuth, error) {
+	if !cfg.ExplicitAuth() {
+		saved, err := st.GetAuthSettings(ctx)
+		if err == nil {
+			return FromSettings(saved, cfg.CallbackURL()), nil
+		}
+		if !errors.Is(err, store.ErrNotFound) {
+			return nil, err
+		}
+	}
+	return FromConfig(cfg), nil
+}
+
+// Mode is "broker" or "direct".
+func (o *OAuth) Mode() string {
+	if o.BrokerURL != "" {
+		return config.AuthModeBroker
+	}
+	return config.AuthModeDirect
+}
+
+// GeneratePKCE returns an RFC 7636 code verifier and its S256 challenge.
+func GeneratePKCE() (verifier, challenge string) {
+	verifier = RandomToken(32)
+	return verifier, pkceChallenge(verifier)
+}
+
+func pkceChallenge(verifier string) string {
+	sum := sha256.Sum256([]byte(verifier))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
 type Token struct {
 	AccessToken  string
 	RefreshToken string
 	ExpiresAt    time.Time
+}
+
+// AuthorizeURLWithPKCE starts a sign-in. Brokers get the PKCE challenge;
+// Atlassian's 3LO does not support PKCE, so direct mode relies on state and
+// the client secret alone.
+func (o *OAuth) AuthorizeURLWithPKCE(state, codeChallenge string) string {
+	if o.BrokerURL == "" {
+		return o.AuthorizeURL(state)
+	}
+	q := url.Values{
+		"redirect_uri":   {o.RedirectURL},
+		"code_challenge": {codeChallenge},
+		"state":          {state},
+	}
+	return o.Endpoints.Authorize + "?" + q.Encode()
 }
 
 // AuthorizeURL is the Atlassian consent URL for state.
@@ -83,6 +177,15 @@ func (o *OAuth) AuthorizeURL(state string) string {
 }
 
 func (o *OAuth) Exchange(ctx context.Context, code string) (Token, error) {
+	return o.ExchangeWithVerifier(ctx, code, "")
+}
+
+// ExchangeWithVerifier redeems an authorization code. Brokers require the
+// PKCE verifier for the challenge sent by AuthorizeURLWithPKCE.
+func (o *OAuth) ExchangeWithVerifier(ctx context.Context, code, codeVerifier string) (Token, error) {
+	if o.BrokerURL != "" {
+		return o.token(ctx, map[string]string{"grant_type": "authorization_code", "code": code, "code_verifier": codeVerifier}, "")
+	}
 	return o.token(ctx, map[string]string{
 		"grant_type": "authorization_code", "client_id": o.ClientID, "client_secret": o.ClientSecret,
 		"code": code, "redirect_uri": o.RedirectURL,
@@ -94,9 +197,11 @@ func (o *OAuth) Refresh(ctx context.Context, refreshToken string) (Token, error)
 	if refreshToken == "" {
 		return Token{}, jira.ErrReauth
 	}
-	return o.token(ctx, map[string]string{
-		"grant_type": "refresh_token", "client_id": o.ClientID, "client_secret": o.ClientSecret, "refresh_token": refreshToken,
-	}, refreshToken)
+	body := map[string]string{"grant_type": "refresh_token", "refresh_token": refreshToken}
+	if o.BrokerURL == "" {
+		body["client_id"], body["client_secret"] = o.ClientID, o.ClientSecret
+	}
+	return o.token(ctx, body, refreshToken)
 }
 
 func (o *OAuth) token(ctx context.Context, body map[string]string, oldRefresh string) (Token, error) {
@@ -109,7 +214,7 @@ func (o *OAuth) token(ctx context.Context, body map[string]string, oldRefresh st
 	req.Header.Set("Accept", "application/json")
 	resp, err := o.HTTP.Do(req)
 	if err != nil {
-		return Token{}, fmt.Errorf("atlassian token endpoint: %w", err)
+		return Token{}, fmt.Errorf("%s token endpoint: %w", o.Mode(), err)
 	}
 	defer resp.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -125,7 +230,7 @@ func (o *OAuth) token(ctx context.Context, body map[string]string, oldRefresh st
 		if tr.Error == "invalid_grant" || tr.Error == "unauthorized_client" || resp.StatusCode == http.StatusForbidden {
 			return Token{}, fmt.Errorf("%w (%s)", jira.ErrReauth, strings.TrimSpace(tr.Error+" "+tr.Description))
 		}
-		return Token{}, fmt.Errorf("atlassian token endpoint: HTTP %d %s %s", resp.StatusCode, tr.Error, tr.Description)
+		return Token{}, fmt.Errorf("%s token endpoint: HTTP %d %s %s", o.Mode(), resp.StatusCode, tr.Error, tr.Description)
 	}
 	if tr.RefreshToken == "" {
 		tr.RefreshToken = oldRefresh

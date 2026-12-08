@@ -10,6 +10,9 @@ Returns auth status, OAuth configuration state, current user, accessible Jira si
 {
   "authenticated": true,
   "oauthConfigured": true,
+  "authMode": "broker",
+  "authBrokerUrl": "https://jolt-auth-broker.example.workers.dev",
+  "canConfigureAuth": true,
   "demoMode": false,
   "callbackUrl": "http://localhost:8080/auth/callback",
   "requiredScopes": [
@@ -43,13 +46,41 @@ Returns auth status, OAuth configuration state, current user, accessible Jira si
   "activeSiteId": "cloud-id-123"
 }
 ```
-When unauthenticated, returns `200 OK` with `"authenticated": false`, `"user": null`, `"sites": []`, `"activeSiteId": ""` (still including `oauthConfigured`, `demoMode`, `callbackUrl`, `requiredScopes` so the setup/login screen renders cleanly).
+When unauthenticated, returns `200 OK` with `"authenticated": false`, `"user": null`, `"sites": []`, `"activeSiteId": ""` (still including the auth fields, `demoMode`, `callbackUrl` and `requiredScopes` so the setup/login screen renders cleanly).
+
+Auth fields:
+
+| Field | Meaning |
+|---|---|
+| `authMode` | `"broker"` (sign in through a jolt auth broker, no client secret on this machine), `"direct"` (this install's own Atlassian client ID + secret) or `"none"` |
+| `authBrokerUrl` | Broker base URL in broker mode, otherwise `""` |
+| `oauthConfigured` | `authMode != "none"` |
+| `canConfigureAuth` | `false` when the server runs with `JOLT_LOCK_AUTH_CONFIG=1`; the UI should then hide sign-in settings |
+
+The client secret is never returned.
+
+### `POST /api/auth/config`
+Chooses the sign-in method from the app. The choice is saved in SQLite and applies immediately (no restart). Returns `403` when `canConfigureAuth` is `false`, `400` for invalid input, otherwise `200 OK` with the full `GET /api/me` body.
+
+```json
+{ "mode": "broker", "brokerUrl": "https://jolt-auth-broker.example.workers.dev" }
+{ "mode": "direct", "clientId": "...", "clientSecret": "..." }
+{ "mode": "clear" }
+```
+
+- `broker`: `brokerUrl` must be `https://` (or `http://localhost` / `http://127.0.0.1`), without credentials, query or fragment; a trailing slash is dropped. Rejected when Jolt's own callback is not `http://localhost:<port>` or `http://127.0.0.1:<port>`, because brokers only redirect there.
+- `direct`: `clientId` and `clientSecret` are both required.
+- `clear`: forgets the saved choice and returns to the environment/flag configuration (which may be `"none"`).
+
+At startup, saved settings are used only when the environment and flags do not set `JOLT_AUTH_BROKER_URL` / `--auth-broker-url` or both `ATLASSIAN_CLIENT_ID` and `ATLASSIAN_CLIENT_SECRET`. A broker URL baked in at build time (`DefaultAuthBrokerURL`) does not count as explicit, so saved settings override it.
 
 ### `GET /auth/login`
-Redirects browser (`302`) to Atlassian OAuth 2.0 (3LO) authorize URL with cryptographic `state` cookie (and PKCE optional or standard confidential-client code flow with `client_secret`).
+Generates a `state` and a PKCE verifier, stores `state.verifier` in a 10-minute `HttpOnly; SameSite=Lax` cookie (`jolt_oauth_state`, path `/auth`) and redirects (`302`):
+- **direct:** to `https://auth.atlassian.com/authorize` (Atlassian 3LO has no PKCE, so the challenge is not sent; the confidential client secret protects the code).
+- **broker:** to `{brokerUrl}/login?redirect_uri={callbackUrl}&code_challenge={S256 challenge}&state={state}`.
 
 ### `GET /auth/callback`
-Handles Atlassian OAuth callback, exchanges code for access+refresh tokens, fetches `/oauth/token/accessible-resources` + `/rest/api/3/myself`, persists session in SQLite, sets `HttpOnly; SameSite=Lax` cookie (`jolt_session`), redirects to `/`.
+Checks `state` against the cookie, then exchanges the code: **direct** at `https://auth.atlassian.com/oauth/token` with the client secret; **broker** at `POST {brokerUrl}/token` with `{"grant_type":"authorization_code","code":...,"code_verifier":...}`. Then fetches `/oauth/token/accessible-resources` + `/rest/api/3/myself`, persists the session in SQLite, sets the `HttpOnly; SameSite=Lax` cookie (`jolt_session`) and redirects to `/`. Token refreshes go to the same endpoint (broker: `{"grant_type":"refresh_token","refresh_token":...}`).
 
 ### `POST /auth/demo`
 Enabled when server runs with `--demo` or `JOLT_DEMO=1` (or `JOLT_ALLOW_DEMO=1`). Creates a demo session backed by the in-memory mock Jira provider and returns `200 OK` `{ "ok": true }`.

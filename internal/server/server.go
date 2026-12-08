@@ -63,6 +63,7 @@ func (s *Server) Handler() http.Handler {
 	s.clients = map[string]jira.Provider{}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/me", s.handleMe)
+	mux.HandleFunc("POST /api/auth/config", s.handleAuthConfig)
 	mux.HandleFunc("GET /auth/login", s.handleLogin)
 	mux.HandleFunc("GET /auth/callback", s.handleCallback)
 	mux.HandleFunc("POST /auth/demo", s.handleDemo)
@@ -241,33 +242,107 @@ func (s *Server) withJira(h jiraHandler) http.HandlerFunc {
 }
 
 type meResponse struct {
-	Authenticated   bool         `json:"authenticated"`
-	OAuthConfigured bool         `json:"oauthConfigured"`
-	DemoMode        bool         `json:"demoMode"`
-	CallbackURL     string       `json:"callbackUrl"`
-	RequiredScopes  []string     `json:"requiredScopes"`
-	User            *model.User  `json:"user"`
-	Sites           []model.Site `json:"sites"`
-	ActiveSiteID    string       `json:"activeSiteId"`
+	Authenticated    bool         `json:"authenticated"`
+	OAuthConfigured  bool         `json:"oauthConfigured"`
+	AuthMode         string       `json:"authMode"`
+	AuthBrokerURL    string       `json:"authBrokerUrl"`
+	CanConfigureAuth bool         `json:"canConfigureAuth"`
+	DemoMode         bool         `json:"demoMode"`
+	CallbackURL      string       `json:"callbackUrl"`
+	RequiredScopes   []string     `json:"requiredScopes"`
+	User             *model.User  `json:"user"`
+	Sites            []model.Site `json:"sites"`
+	ActiveSiteID     string       `json:"activeSiteId"`
+}
+
+func (s *Server) me(r *http.Request) (meResponse, error) {
+	resp := meResponse{
+		AuthMode: config.AuthModeNone, CanConfigureAuth: !s.Cfg.LockAuthConfig, DemoMode: s.Mock != nil,
+		CallbackURL: s.Cfg.CallbackURL(), RequiredScopes: auth.Scopes, Sites: []model.Site{},
+	}
+	if oauth := s.Auth.CurrentOAuth(); oauth != nil {
+		resp.AuthMode, resp.AuthBrokerURL = oauth.Mode(), oauth.BrokerURL
+	}
+	resp.OAuthConfigured = resp.AuthMode != config.AuthModeNone
+	sess, err := s.session(r)
+	if errors.Is(err, store.ErrNotFound) {
+		return resp, nil
+	}
+	if err != nil {
+		return meResponse{}, err
+	}
+	resp.Authenticated, resp.User, resp.ActiveSiteID = true, sess.User, sess.ActiveSiteID
+	if sess.Sites != nil {
+		resp.Sites = sess.Sites
+	}
+	return resp, nil
 }
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
-	resp := meResponse{
-		OAuthConfigured: s.Cfg.OAuthConfigured(), DemoMode: s.Mock != nil, CallbackURL: s.Cfg.CallbackURL(),
-		RequiredScopes: auth.Scopes, Sites: []model.Site{},
-	}
-	sess, err := s.session(r)
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
+	resp, err := s.me(r)
+	if err != nil {
 		s.writeErr(w, err)
 		return
 	}
-	if err == nil {
-		resp.Authenticated, resp.User, resp.ActiveSiteID = true, sess.User, sess.ActiveSiteID
-		if sess.Sites != nil {
-			resp.Sites = sess.Sites
-		}
-	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// handleAuthConfig chooses the sign-in method from the app. The choice is
+// saved in SQLite and takes effect immediately.
+func (s *Server) handleAuthConfig(w http.ResponseWriter, r *http.Request) {
+	if s.Cfg.LockAuthConfig {
+		writeError(w, http.StatusForbidden, "sign-in settings are locked (JOLT_LOCK_AUTH_CONFIG)")
+		return
+	}
+	var body struct {
+		Mode         string `json:"mode"`
+		BrokerURL    string `json:"brokerUrl"`
+		ClientID     string `json:"clientId"`
+		ClientSecret string `json:"clientSecret"`
+	}
+	if err := decode(r, &body); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	ctx := r.Context()
+	var settings store.AuthSettings
+	switch strings.TrimSpace(body.Mode) {
+	case config.AuthModeBroker:
+		u, err := config.ValidateBrokerURL(body.BrokerURL)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if !s.Cfg.LoopbackCallback() {
+			writeError(w, http.StatusBadRequest, "an auth broker only redirects to http://localhost:<port> or http://127.0.0.1:<port>, but Jolt's callback is "+s.Cfg.CallbackURL())
+			return
+		}
+		settings = store.AuthSettings{Mode: config.AuthModeBroker, BrokerURL: u}
+	case config.AuthModeDirect:
+		settings = store.AuthSettings{Mode: config.AuthModeDirect, ClientID: strings.TrimSpace(body.ClientID), ClientSecret: strings.TrimSpace(body.ClientSecret)}
+		if settings.ClientID == "" || settings.ClientSecret == "" {
+			writeError(w, http.StatusBadRequest, "clientId and clientSecret are required")
+			return
+		}
+	case "clear":
+		if err := s.Store.ClearAuthSettings(ctx); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		s.Auth.SetOAuth(auth.FromConfig(s.Cfg))
+	default:
+		writeError(w, http.StatusBadRequest, `mode must be "broker", "direct" or "clear"`)
+		return
+	}
+	if settings.Mode != "" {
+		if err := s.Store.SaveAuthSettings(ctx, settings); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		s.Auth.SetOAuth(auth.FromSettings(settings, s.Cfg.CallbackURL()))
+	}
+	s.Log.Info("sign-in settings changed", "mode", body.Mode)
+	s.handleMe(w, r)
 }
 
 func (s *Server) redirectError(w http.ResponseWriter, r *http.Request, msg string) {
@@ -275,13 +350,15 @@ func (s *Server) redirectError(w http.ResponseWriter, r *http.Request, msg strin
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
-	if s.Auth.OAuth == nil || !s.Cfg.OAuthConfigured() {
-		s.redirectError(w, r, "Atlassian OAuth is not configured: set ATLASSIAN_CLIENT_ID and ATLASSIAN_CLIENT_SECRET")
+	oauth := s.Auth.CurrentOAuth()
+	if oauth == nil {
+		s.redirectError(w, r, "Atlassian sign-in is not configured: choose a sign-in method in Jolt, or set JOLT_AUTH_BROKER_URL or ATLASSIAN_CLIENT_ID and ATLASSIAN_CLIENT_SECRET")
 		return
 	}
 	state := auth.RandomToken(32)
-	s.setCookie(w, stateCookie, state, "/auth", 10*time.Minute)
-	http.Redirect(w, r, s.Auth.OAuth.AuthorizeURL(state), http.StatusFound)
+	verifier, challenge := auth.GeneratePKCE()
+	s.setCookie(w, stateCookie, state+"."+verifier, "/auth", 10*time.Minute)
+	http.Redirect(w, r, oauth.AuthorizeURLWithPKCE(state, challenge), http.StatusFound)
 }
 
 func (s *Server) handleCallback(w http.ResponseWriter, r *http.Request) {
@@ -292,22 +369,27 @@ func (s *Server) handleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := r.Cookie(stateCookie)
-	if err != nil || q.Get("state") == "" || subtle.ConstantTimeCompare([]byte(c.Value), []byte(q.Get("state"))) != 1 {
+	var state, verifier string
+	if err == nil {
+		state, verifier, _ = strings.Cut(c.Value, ".")
+	}
+	if state == "" || verifier == "" || q.Get("state") == "" || subtle.ConstantTimeCompare([]byte(state), []byte(q.Get("state"))) != 1 {
 		s.redirectError(w, r, "Sign-in expired or was started in another browser. Please try again.")
 		return
 	}
-	if s.Auth.OAuth == nil || !s.Cfg.OAuthConfigured() {
-		s.redirectError(w, r, "Atlassian OAuth is not configured")
+	oauth := s.Auth.CurrentOAuth()
+	if oauth == nil {
+		s.redirectError(w, r, "Atlassian sign-in is not configured")
 		return
 	}
 	ctx := r.Context()
-	tok, err := s.Auth.OAuth.Exchange(ctx, q.Get("code"))
+	tok, err := oauth.ExchangeWithVerifier(ctx, q.Get("code"), verifier)
 	if err != nil {
 		s.Log.Warn("oauth exchange failed", "err", err)
 		s.redirectError(w, r, "Could not complete Atlassian sign-in: "+err.Error())
 		return
 	}
-	sites, err := s.Auth.OAuth.AccessibleResources(ctx, tok.AccessToken)
+	sites, err := oauth.AccessibleResources(ctx, tok.AccessToken)
 	if err != nil {
 		s.redirectError(w, r, "Could not list your Jira sites: "+err.Error())
 		return
@@ -316,7 +398,7 @@ func (s *Server) handleCallback(w http.ResponseWriter, r *http.Request) {
 		s.redirectError(w, r, "This Atlassian account has no Jira sites that granted Jolt access.")
 		return
 	}
-	user, err := s.Auth.OAuth.Me(ctx, tok.AccessToken, sites[0].ID)
+	user, err := oauth.Me(ctx, tok.AccessToken, sites[0].ID)
 	if err != nil {
 		s.redirectError(w, r, "Could not load your Atlassian profile: "+err.Error())
 		return

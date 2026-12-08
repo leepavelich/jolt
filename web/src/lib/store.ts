@@ -3,6 +3,7 @@ import { allStatuses } from "./columns";
 import { emptyFilters, type Filters, type QuickView } from "./filters";
 import { rankIndexesFor, sortedIssues, type RankHint } from "./ranking";
 import type {
+  AuthConfigPayload,
   Board,
   BoardStateResponse,
   BoardStatus,
@@ -114,6 +115,15 @@ export function normalizeIssue(raw: Issue): Issue {
   };
 }
 
+export function normalizeMe(raw: Me): Me {
+  return {
+    ...raw,
+    authMode: raw.authMode ?? (raw.oauthConfigured ? "direct" : "none"),
+    authBrokerUrl: raw.authBrokerUrl ?? "",
+    canConfigureAuth: raw.canConfigureAuth ?? false,
+  };
+}
+
 function errText(e: unknown): string {
   if (e instanceof ApiError || e instanceof Error) return e.message;
   return String(e);
@@ -185,7 +195,7 @@ export class Store {
 
   async init() {
     try {
-      const me = await this.api.me();
+      const me = normalizeMe(await this.api.me());
       this.set({ me, meError: "" });
       if (me.authenticated) await this.loadBoards();
     } catch (e) {
@@ -302,6 +312,19 @@ export class Store {
       await this.loadBoards();
     } catch (e) {
       this.toast("error", "Couldn't switch site", errText(e));
+    }
+  }
+
+  async saveAuthConfig(payload: AuthConfigPayload): Promise<boolean> {
+    try {
+      const me = normalizeMe(await this.api.saveAuthConfig(payload));
+      this.set({ me, meError: "" });
+      if (payload.mode === "clear") this.toast("success", "Atlassian connection reset");
+      else this.toast("success", payload.mode === "broker" ? "SSO broker connected" : "Atlassian OAuth app connected", "Sign in to load your boards.");
+      return true;
+    } catch (e) {
+      this.toast("error", payload.mode === "clear" ? "Couldn't reset connection" : "Couldn't save connection", errText(e));
+      return false;
     }
   }
 

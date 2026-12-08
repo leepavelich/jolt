@@ -1,4 +1,5 @@
 import type {
+  AuthConfigPayload,
   BoardStateResponse,
   BoardSummary,
   Comment,
@@ -61,6 +62,7 @@ const enc = encodeURIComponent;
 
 export interface Api {
   me(): Promise<Me>;
+  saveAuthConfig(payload: AuthConfigPayload): Promise<Me>;
   boards(): Promise<{ boards: BoardSummary[] }>;
   boardState(boardId: number, refresh?: boolean): Promise<BoardStateResponse>;
   syncBoard(boardId: number): Promise<{ ok: boolean }>;
@@ -79,6 +81,7 @@ export interface Api {
 
 export const httpApi: Api = {
   me: () => request("GET", "/api/me"),
+  saveAuthConfig: (payload) => request("POST", "/api/auth/config", payload),
   boards: () => request("GET", "/api/boards"),
   boardState: (id, refresh) => request("GET", `/api/boards/${id}/state${refresh ? "?refresh=1" : ""}`),
   syncBoard: (id) => request("POST", `/api/boards/${id}/sync`),

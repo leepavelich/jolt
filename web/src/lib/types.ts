@@ -14,9 +14,19 @@ export interface Site {
   avatarUrl: string;
 }
 
+export type AuthMode = "broker" | "direct" | "none";
+
+export type AuthConfigPayload =
+  | { mode: "broker"; brokerUrl: string }
+  | { mode: "direct"; clientId: string; clientSecret: string }
+  | { mode: "clear" };
+
 export interface Me {
   authenticated: boolean;
   oauthConfigured: boolean;
+  authMode: AuthMode;
+  authBrokerUrl: string;
+  canConfigureAuth: boolean;
   demoMode: boolean;
   callbackUrl: string;
   requiredScopes: string[];
