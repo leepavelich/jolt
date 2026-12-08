@@ -1,0 +1,19 @@
+README.md
+  s_a50c3f4e9ba431::t_3f4b972f1a32a6 3,5,7-9,13,15-18,20-65,68-70,72-74,76,78,81-82,84,87-91,93,96,100-101,105,116-133,139,141,144-145,147,149-153,159,163-166,168-169,171,178-179,181-184,186,189-190,193-194,197
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "9bffc011a2390862170d31c872c8a12e5376cc9d",
+  "prompts": {},
+  "sessions": {
+    "s_a50c3f4e9ba431": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bc5f6a59-6a83-48cc-81aa-b1e011d5862a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Lee Pavelich <leepavelich@gmail.com>"
+    }
+  }
+}
