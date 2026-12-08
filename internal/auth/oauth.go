@@ -25,7 +25,6 @@ import (
 // Scopes requested from Atlassian, in the order shown on the setup screen.
 var Scopes = []string{
 	"offline_access",
-	"read:me",
 	"read:jira-work",
 	"write:jira-work",
 	"read:jira-user",

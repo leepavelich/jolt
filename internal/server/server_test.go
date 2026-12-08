@@ -170,7 +170,7 @@ func TestMeUnauthenticated(t *testing.T) {
 	if sites, ok := raw["sites"].([]any); !ok || len(sites) != 0 {
 		t.Fatalf("sites must be [] not null: %v", raw["sites"])
 	}
-	if scopes := raw["requiredScopes"].([]any); len(scopes) != 12 || scopes[0] != "offline_access" {
+	if scopes := raw["requiredScopes"].([]any); len(scopes) != len(auth.Scopes) || scopes[0] != "offline_access" {
 		t.Fatalf("scopes: %v", scopes)
 	}
 	if code := e.do("GET", "/api/boards", nil, nil); code != 401 {

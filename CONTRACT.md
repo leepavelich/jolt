@@ -17,7 +17,6 @@ Returns auth status, OAuth configuration state, current user, accessible Jira si
   "callbackUrl": "http://localhost:8080/auth/callback",
   "requiredScopes": [
     "offline_access",
-    "read:me",
     "read:jira-work",
     "write:jira-work",
     "read:jira-user",

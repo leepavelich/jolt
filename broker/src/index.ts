@@ -14,7 +14,6 @@ export const ATLASSIAN_TOKEN_URL = "https://auth.atlassian.com/oauth/token";
 
 export const SCOPES = [
   "offline_access",
-  "read:me",
   "read:jira-work",
   "write:jira-work",
   "read:jira-user",
